@@ -1,0 +1,29 @@
+{
+  "name": "frontend-lms-multitenant",
+  "version": "1.0.0-fe.0",
+  "private": true,
+  "description": "Dexotic Universal LMS website and frontend demo.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "tokens": "node packages/design-tokens/scripts/generate.mjs",
+    "guard:tokens": "node tools/guard-tokens.mjs",
+    "guard:architecture": "node tools/guard-architecture.mjs",
+    "guard:routes": "node tools/guard-routes.mjs",
+    "dev": "node tools/select-runtime.mjs demo && LMS_DEMO=1 npm run tokens && LMS_DEMO=1 npm --workspace @lms/web run dev",
+    "build": "node tools/select-runtime.mjs live && npm run tokens && npm --workspace @lms/web run build && node tools/check-prod-build.mjs",
+    "build:demo": "node tools/select-runtime.mjs demo && LMS_DEMO=1 npm run tokens && LMS_DEMO=1 npm --workspace @lms/web run build && node tools/check-prod-build.mjs --demo",
+    "start": "npm --workspace @lms/web run start",
+    "typecheck": "node tools/select-runtime.mjs demo && npm --workspace @lms/web run typecheck",
+    "lint": "npm --workspace @lms/web run lint",
+    "test": "node tools/select-runtime.mjs demo && npm --workspace @lms/web run test",
+    "test:e2e": "node tools/select-runtime.mjs demo && npm --workspace @lms/web run test:e2e",
+    "verify:static": "npm run tokens && npm run guard:tokens && npm run guard:architecture && npm run guard:routes && npm run typecheck && npm run lint",
+    "verify": "npm run verify:static && npm test"
+  }
+}

@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+dist
+*.tsbuildinfo
+.DS_Store
+.env
+.env.local
+.env.*.local
+apps/web/lib/api/runtime.ts
+apps/web/components/shell/DemoBannerSlot.tsx
+apps/web/test-results
+apps/web/playwright-report
+docs/frontend/evidence/**/screenshots/**/*.tmp.png
+.next-*
+apps/web/next-env.d.ts
+docs/frontend/evidence/**/screenshots/
