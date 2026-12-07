@@ -14,7 +14,7 @@ const NAV_ITEMS = [
   { href: "/#faq", label: "FAQ" },
 ] as const;
 
-export function PublicHeader() {
+export function PublicHeader({ hideSectionLinks = false }: { hideSectionLinks?: boolean }) {
   const t = useT();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -63,16 +63,18 @@ export function PublicHeader() {
           </Link>
 
           <nav className={styles.publicNav} aria-label={t("Public")}>
-            <div className={styles.publicNavLinks}>
-              {NAV_ITEMS.map((item) => (
-                <Link key={item.href} href={item.href} className={styles.publicNavLink}>
-                  <span className={styles.rollLabel}>
-                    <span>{t(item.label)}</span>
-                    <span aria-hidden="true">{t(item.label)}</span>
-                  </span>
-                </Link>
-              ))}
-            </div>
+            {!hideSectionLinks ? (
+              <div className={styles.publicNavLinks}>
+                {NAV_ITEMS.map((item) => (
+                  <Link key={item.href} href={item.href} className={styles.publicNavLink}>
+                    <span className={styles.rollLabel}>
+                      <span>{t(item.label)}</span>
+                      <span aria-hidden="true">{t(item.label)}</span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            ) : null}
 
             <div className={styles.publicNavActions}>
               <span className={styles.publicLangDesktop}>
@@ -111,21 +113,24 @@ export function PublicHeader() {
           inert={menuOpen ? undefined : true}
         >
           <nav className={styles.publicMobileNav} aria-label={t("Mobile section navigation")}>
-            {NAV_ITEMS.map((item, index) => (
-              <Link
-                key={item.href}
-                ref={index === 0 ? firstMobileLinkRef : undefined}
-                href={item.href}
-                className={styles.publicMobileLink}
-                onClick={() => setMenuOpen(false)}
-                tabIndex={menuOpen ? undefined : -1}
-              >
-                <span>{t(item.label)}</span>
-                <Icon name="chevron-right" size={16} />
-              </Link>
-            ))}
+            {!hideSectionLinks
+              ? NAV_ITEMS.map((item, index) => (
+                  <Link
+                    key={item.href}
+                    ref={index === 0 ? firstMobileLinkRef : undefined}
+                    href={item.href}
+                    className={styles.publicMobileLink}
+                    onClick={() => setMenuOpen(false)}
+                    tabIndex={menuOpen ? undefined : -1}
+                  >
+                    <span>{t(item.label)}</span>
+                    <Icon name="chevron-right" size={16} />
+                  </Link>
+                ))
+              : null}
             <div className={styles.publicMobileActions}>
               <Link
+                ref={hideSectionLinks ? firstMobileLinkRef : undefined}
                 href="/auth/sign-in"
                 className={styles.publicMobileSecondary}
                 onClick={() => setMenuOpen(false)}

@@ -7,11 +7,19 @@ import { useT } from "@/lib/i18n/provider";
 import { PublicHeader } from "./PublicHeader";
 import styles from "./shell.module.css";
 
-export function PublicShell({ children, fullBleed = false }: { children: ReactNode; fullBleed?: boolean }) {
+export function PublicShell({
+  children,
+  fullBleed = false,
+  hideSectionLinks = false,
+}: {
+  children: ReactNode;
+  fullBleed?: boolean;
+  hideSectionLinks?: boolean;
+}) {
   const t = useT();
   return (
     <div className={fullBleed ? styles.publicShellStudio : styles.publicShell}>
-      <PublicHeader />
+      <PublicHeader hideSectionLinks={hideSectionLinks} />
       <main id="main-content" className={fullBleed ? styles.publicMainBleed : styles.publicMain} tabIndex={-1}>
         {children}
       </main>

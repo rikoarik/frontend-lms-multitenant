@@ -12,7 +12,7 @@ test("marketing home renders real content and demo label", async ({ page }, test
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("One learning platform");
   await expect(page.getByRole("status", { name: "Demo data notice" })).toBeVisible();
-  await expect(page.getByText("Example pricing only")).toBeVisible();
+  await expect(page.getByText("Private preview", { exact: true })).toBeVisible();
   await assertNoPageOverflow(page);
   await page.screenshot({
     path: `../../docs/frontend/evidence/FE01/screenshots/marketing-${testInfo.project.name}.png`,
