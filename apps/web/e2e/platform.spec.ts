@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const SHOTS = "../../docs/frontend/evidence/FE03/screenshots";
+const SHOTS = "../docs/frontend/evidence/FE03/screenshots";
 
 async function asPlatformAdmin(page: Page) {
   await page.goto("/platform/overview");

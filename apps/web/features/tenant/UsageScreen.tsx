@@ -6,7 +6,7 @@ import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
 import { useScreenData } from "@/lib/api/context";
 import { useT } from "@/lib/i18n/provider";
 import type { UsagePayload } from "@/lib/api/types";
-import { ScopeBar, ScopeNotice } from "./shared";
+import { DemoDataBadge, ScopeBar, ScopeNotice } from "./shared";
 import styles from "./tenant.module.css";
 
 export function UsageScreen() {
@@ -33,9 +33,9 @@ function UsageContent({ data }: { data: UsagePayload }) {
         }
         meta={
           <>
-            <span>{data.period.label}</span>
-            <span>Resets {data.period.resetAt}</span>
-            <Badge tone="neutral">Synthetic demo data</Badge>
+            <span>{t(data.period.label)}</span>
+            <span>{t("Resets {date}", { date: data.period.resetAt })}</span>
+            <DemoDataBadge />
           </>
         }
       />
@@ -52,11 +52,11 @@ function UsageContent({ data }: { data: UsagePayload }) {
           return (
             <div key={quota.id} className={styles.quotaCard}>
               <div className={styles.quotaHead}>
-                <span className={styles.quotaName}>{quota.label}</span>
-                <Badge tone={quota.tone}>{percent}% {t("used")}</Badge>
+                <span className={styles.quotaName}>{t(quota.label)}</span>
+                <Badge tone={quota.tone}>{t("{percent}% used", { percent })}</Badge>
               </div>
               <span className={styles.quotaValue}>
-                {quota.usedLabel} <span className={styles.quotaMeta}>{t("of")} {quota.limitLabel} {quota.unit}</span>
+                {quota.usedLabel} <span className={styles.quotaMeta}>{t("of")} {quota.limitLabel} {t(quota.unit)}</span>
               </span>
               <Progress
                 label={quota.label}
@@ -65,7 +65,7 @@ function UsageContent({ data }: { data: UsagePayload }) {
                 valueLabel={`${quota.usedLabel} / ${quota.limitLabel}`}
                 tone="accent"
               />
-              <p className={styles.quotaMeta}>{quota.definition}</p>
+              <p className={styles.quotaMeta}>{t(quota.definition)}</p>
               <DefinitionList
                 items={[
                   { label: "Resets", value: quota.resetAt },
@@ -86,16 +86,16 @@ function UsageContent({ data }: { data: UsagePayload }) {
             <div key={addOn.id} className={styles.roleCard}>
               <div className={styles.roleHead}>
                 <div>
-                  <h3 className={styles.roleName}>{addOn.name}</h3>
-                  <p className={styles.roleSummary}>{addOn.description}</p>
+                  <h3 className={styles.roleName}>{t(addOn.name)}</h3>
+                  <p className={styles.roleSummary}>{t(addOn.description)}</p>
                 </div>
                 <Badge tone={addOn.status === "active" ? "success" : addOn.status === "requested" ? "info" : "neutral"}>
                   {addOn.statusLabel}
                 </Badge>
               </div>
               <div className={styles.roleMeta}>
-                <span>{addOn.priceLabel}</span>
-                {addOn.dependency ? <span>{addOn.dependency}</span> : null}
+                <span>{t(addOn.priceLabel)}</span>
+                {addOn.dependency ? <span>{t(addOn.dependency)}</span> : null}
               </div>
               <div className={styles.cardActions}>
                 <Button size="sm" variant="secondary" disabledReason={addOn.requestDisabledReason}>
@@ -105,21 +105,21 @@ function UsageContent({ data }: { data: UsagePayload }) {
             </div>
           ))}
         </div>
-        <p className={styles.fieldNote}>{data.purchaseDisabledReason}</p>
+        <p className={styles.fieldNote}>{t(data.purchaseDisabledReason)}</p>
       </Card>
 
       <Card title="Live capacity & providers" description="Live and recording capacity are separate from the learner quota.">
-        <DefinitionList items={data.liveCapacity.map((item) => ({ label: item.label, value: `${item.value} · ${item.detail}` }))} />
+        <DefinitionList items={data.liveCapacity.map((item) => ({ label: item.label, value: `${t(item.value)} · ${t(item.detail)}` }))} />
       </Card>
 
       <Card title="How usage is measured" description="Definitions shown here come from the plan and metering policy.">
-        <ul className={styles.bulletList} aria-label="Usage notes">
+        <ul className={styles.bulletList} aria-label={t("Usage notes")}>
           {data.notes.map((note) => (
-            <li key={note}>{note}</li>
+            <li key={note}>{t(note)}</li>
           ))}
         </ul>
         <p className={styles.fieldNote}>
-          Estimated provider cost is not displayed here; it is a platform-level metric, not a tenant entitlement.
+          {t("Estimated provider cost is not displayed here; it is a platform-level metric, not a tenant entitlement.")}
         </p>
       </Card>
     </div>

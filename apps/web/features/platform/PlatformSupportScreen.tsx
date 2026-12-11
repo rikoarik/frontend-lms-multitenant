@@ -8,6 +8,7 @@ import { Card, DataTable, DefinitionList, PageHeader } from "@/components/ui/lay
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
 import { Timeline } from "@/components/ui/feedback";
 import { Select } from "@/components/ui/forms";
+import { useT } from "@/lib/i18n/provider";
 import { AccessNotice, SupportAccessPanel, SupportBanner, usePlatformScreen } from "./shared";
 import styles from "./platform.module.css";
 
@@ -23,6 +24,7 @@ export function PlatformSupportScreen() {
 }
 
 function SupportContent({ data, reload }: { data: PlatformSupportPayload; reload: () => void }) {
+  const t = useT();
   const router = useRouter();
   const pathname = usePathname();
   const [statusFilter, setStatusFilter] = useState("all");
@@ -50,7 +52,7 @@ function SupportContent({ data, reload }: { data: PlatformSupportPayload; reload
         meta={
           <>
             <Badge tone="neutral">{data.access.roleLabel}</Badge>
-            <span>{data.cases.length} cases · as of {data.asOf}</span>
+            <span>{t("{count} cases · as of {asOf}", { count: data.cases.length, asOf: data.asOf })}</span>
           </>
         }
       />
@@ -66,7 +68,7 @@ function SupportContent({ data, reload }: { data: PlatformSupportPayload; reload
         <div className={styles.filterRowFlush}>
           <div className={styles.filterField}>
             <label className={styles.filterLabel} htmlFor="case-status">
-              Status
+              {t("Status")}
             </label>
             <Select id="case-status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
               {data.filters.statuses.map((option) => (
@@ -78,7 +80,7 @@ function SupportContent({ data, reload }: { data: PlatformSupportPayload; reload
           </div>
           <div className={styles.filterField}>
             <label className={styles.filterLabel} htmlFor="case-severity">
-              Severity
+              {t("Severity")}
             </label>
             <Select
               id="case-severity"
@@ -94,7 +96,7 @@ function SupportContent({ data, reload }: { data: PlatformSupportPayload; reload
           </div>
           <div className={styles.filterField}>
             <label className={styles.filterLabel} htmlFor="case-open">
-              Open case
+              {t("Open case")}
             </label>
             <Select
               id="case-open"
@@ -141,7 +143,7 @@ function SupportContent({ data, reload }: { data: PlatformSupportPayload; reload
               ]}
             />
           ) : (
-            <p className={styles.muted}>Select a case from the queue.</p>
+            <p className={styles.muted}>{t("Select a case from the queue.")}</p>
           )}
         </Card>
         <Card title="Platform audit" description="Append-only platform actions with actor, target, time and reason.">
@@ -153,7 +155,7 @@ function SupportContent({ data, reload }: { data: PlatformSupportPayload; reload
         <ul className={styles.grantList}>
           {data.boundaries.map((boundary) => (
             <li key={boundary} className={styles.grantRow}>
-              <p className={styles.muted}>{boundary}</p>
+              <p className={styles.muted}>{t(boundary)}</p>
             </li>
           ))}
         </ul>

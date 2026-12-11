@@ -15,7 +15,7 @@ test("marketing home renders real content and demo label", async ({ page }, test
   await expect(page.getByText("Private preview", { exact: true })).toBeVisible();
   await assertNoPageOverflow(page);
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE01/screenshots/marketing-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE01/screenshots/marketing-${testInfo.project.name}.png`,
     fullPage: true,
   });
 });
@@ -24,13 +24,13 @@ test("sign-in requires the simulated second factor", async ({ page }, testInfo) 
   await page.goto("/auth/sign-in");
   await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible();
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE01/screenshots/auth-signin-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE01/screenshots/auth-signin-${testInfo.project.name}.png`,
     fullPage: true,
   });
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Verify it’s you" })).toBeVisible();
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE01/screenshots/auth-mfa-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE01/screenshots/auth-mfa-${testInfo.project.name}.png`,
     fullPage: true,
   });
   await page.getByLabel("Verification code").fill("246810");
@@ -45,14 +45,14 @@ test("workspaces and profile show membership-scoped data", async ({ page }, test
   await expect(page.getByText("Cendekia University")).toBeVisible();
   await assertNoPageOverflow(page);
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE01/screenshots/workspaces-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE01/screenshots/workspaces-${testInfo.project.name}.png`,
     fullPage: true,
   });
   await page.goto("/account/profile");
   await expect(page.getByRole("heading", { name: "Profile & preferences" })).toBeVisible();
   await expect(page.getByText("Active sessions")).toBeVisible();
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE01/screenshots/profile-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE01/screenshots/profile-${testInfo.project.name}.png`,
     fullPage: true,
   });
 });
@@ -71,7 +71,7 @@ test("setup wizard validates and reaches review", async ({ page }, testInfo) => 
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("Not a commitment")).toBeVisible();
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE01/screenshots/setup-review-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE01/screenshots/setup-review-${testInfo.project.name}.png`,
     fullPage: true,
   });
 });
@@ -83,7 +83,7 @@ test("assisted onboarding renders CSV issues and provisioning states", async ({ 
   await expect(page.getByText(/Row 4, email/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Fix and revalidate" })).toBeDisabled();
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE01/screenshots/assisted-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE01/screenshots/assisted-${testInfo.project.name}.png`,
     fullPage: true,
   });
 });
@@ -97,7 +97,7 @@ test("activation checklist toggles a mock item", async ({ page }, testInfo) => {
   const after = await page.getByText(/complete/).first().textContent();
   expect(after).not.toBe(before);
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE01/screenshots/checklist-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE01/screenshots/checklist-${testInfo.project.name}.png`,
     fullPage: true,
   });
 });
@@ -108,14 +108,14 @@ test("system states are distinct and recoverable", async ({ page }, testInfo) =>
   await expect(page.getByText("Plan limit")).toBeVisible();
   await assertNoPageOverflow(page);
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE00/screenshots/status-access-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE00/screenshots/status-access-${testInfo.project.name}.png`,
     fullPage: true,
   });
   await page.goto("/status/recovery?reason=offline");
   await expect(page.getByRole("heading", { name: /You're offline|You’re offline/ })).toBeVisible();
   await expect(page.getByText("Local cache loaded")).toBeVisible();
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE00/screenshots/status-recovery-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE00/screenshots/status-recovery-${testInfo.project.name}.png`,
     fullPage: true,
   });
 });
@@ -123,7 +123,7 @@ test("system states are distinct and recoverable", async ({ page }, testInfo) =>
 test("tenant shell exposes navigation, context and demo controls", async ({ page }, testInfo) => {
   await page.goto("/t/nusantara/overview");
   await expect(page.getByRole("complementary", { name: "Primary" })).toBeVisible();
-  await expect(page.getByText("Demo data — synthetic")).toBeVisible();
+  await expect(page.getByText("Demo data: synthetic")).toBeVisible();
   await assertNoPageOverflow(page);
   if (testInfo.project.name === "mobile") {
     await page.getByRole("button", { name: "Open navigation" }).click();
@@ -131,7 +131,7 @@ test("tenant shell exposes navigation, context and demo controls", async ({ page
     await page.waitForTimeout(300);
   }
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE00/screenshots/tenant-shell-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE00/screenshots/tenant-shell-${testInfo.project.name}.png`,
     fullPage: true,
   });
 });
@@ -141,7 +141,7 @@ test("component gallery covers states and keyboard focus", async ({ page }, test
   await expect(page.getByRole("heading", { name: "Shared component gallery" })).toBeVisible();
   await page.getByRole("button", { name: "Open confirmation" }).focus();
   await page.screenshot({
-    path: `../../docs/frontend/evidence/FE00/screenshots/gallery-${testInfo.project.name}.png`,
+    path: `../docs/frontend/evidence/FE00/screenshots/gallery-${testInfo.project.name}.png`,
     fullPage: true,
   });
 });
@@ -180,7 +180,7 @@ test("reset confirmation exposes token, weak-password and mismatch errors", asyn
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await page.getByRole("button", { name: "Open the reset screen (demo)" }).click();
   await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
-  await page.screenshot({ path: `../../docs/frontend/evidence/FE01/screenshots/reset-confirm-${testInfo.project.name}.png`, fullPage: true });
+  await page.screenshot({ path: `../docs/frontend/evidence/FE01/screenshots/reset-confirm-${testInfo.project.name}.png`, fullPage: true });
   await page.locator("#reset-password").fill("short");
   await page.locator("#reset-confirm").fill("short");
   await page.getByRole("button", { name: "Change password (demo)" }).click();
@@ -198,7 +198,7 @@ test("deletion validation error is visible inside the dialog", async ({ page }, 
   await page.getByLabel("Type DELETE").fill("WRONG");
   await page.getByRole("button", { name: "Record request" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Deletion not scheduled" })).toBeVisible();
-  await page.screenshot({ path: `../../docs/frontend/evidence/FE01/screenshots/delete-error-${testInfo.project.name}.png`, fullPage: true });
+  await page.screenshot({ path: `../docs/frontend/evidence/FE01/screenshots/delete-error-${testInfo.project.name}.png`, fullPage: true });
   await page.getByRole("button", { name: "Cancel" }).click();
 });
 
@@ -208,5 +208,5 @@ test("accepting an invitation adds the membership and disables the invitation", 
   await expect(page.getByText(/Joined Cendekia University/)).toBeVisible();
   await expect(page.getByRole("heading", { name: /Cendekia University/ }).first()).toBeVisible();
   await expect(page.getByText("accepted").first()).toBeVisible();
-  await page.screenshot({ path: `../../docs/frontend/evidence/FE01/screenshots/invitation-accepted-${testInfo.project.name}.png`, fullPage: true });
+  await page.screenshot({ path: `../docs/frontend/evidence/FE01/screenshots/invitation-accepted-${testInfo.project.name}.png`, fullPage: true });
 });

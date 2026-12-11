@@ -224,6 +224,7 @@ export function buildCheckout(ctx: CommerceContextInput, state: CommerceState, q
     ],
     quote: {
       id: state.reQuoted ? "quote_2" : "quote_1",
+      revision: state.reQuoted ? "demo-cart-revision-2" : "demo-cart-revision-1",
       state: expired ? "expired" : "quote",
       stateLabel,
       tone,
@@ -451,6 +452,7 @@ export function buildOps(ctx: CommerceContextInput, state: CommerceState): Comme
       }),
       { id: "rec_3", ledger: "saas", label: "SaaS subscription · November", amount: money(2_400_000), state: "invoiced", tone: "info" },
     ],
+    reconciliationStatus: "ready",
     counts: {
       pending: orders.filter((order) => order.state === "pending").length,
       paid: orders.filter((order) => order.state === "paid" || order.state === "fulfilled").length,
@@ -488,7 +490,7 @@ export function buildReport(ctx: CommerceContextInput, state: CommerceState): Co
       state: state.exported ? "pending" : "pending",
       stateLabel: "Queued",
       tone: "info",
-      disabledReason:
+      description:
         "Export is a queued job. No worker is connected, so no file is produced; the job stays queued rather than faking a download.",
     },
     emptyNote: "No sales in this period.",

@@ -6,10 +6,10 @@ import { Card, DataTable, PageHeader, DefinitionList } from "@/components/ui/lay
 import { Field, Input, Select } from "@/components/ui/forms";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
-import { usePorts, useScreenData } from "@/lib/api/context";
+import { useApp, usePorts, useScreenData } from "@/lib/api/context";
 import { useT } from "@/lib/i18n/provider";
 import type { BranchRecordVM, BranchesPayload, TenantMutationResult } from "@/lib/api/types";
-import { NoticeList, ScopeBar, ScopeNotice } from "./shared";
+import { DemoDataBadge, NoticeList, ScopeBar, ScopeNotice } from "./shared";
 import styles from "./tenant.module.css";
 
 interface BranchForm {
@@ -25,21 +25,43 @@ const EMPTY_FORM: BranchForm = { name: "", code: "", capacity: "", status: "acti
 
 export function BranchesScreen() {
   const { data, status, error, reload } = useScreenData("TN-02");
+  const { isDemo, refreshSession } = useApp();
+  const [result, setResult] = useState<TenantMutationResult | null>(null);
   if (status === "loading") return <LoadingState label="Loading branches" />;
   if (status === "error" || !data) {
     return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   }
-  return <BranchesContent data={data} />;
+  return (
+    <BranchesContent
+      data={data}
+      result={result}
+      setResult={setResult}
+      onSaved={async () => {
+        if (isDemo) return;
+        reload();
+        try {
+          await refreshSession();
+        } catch {
+          setResult({ status: "blocked", message: "The branch was created, but the workspace selector could not be refreshed. Reload the page to update it." });
+        }
+      }}
+    />
+  );
 }
 
-function BranchesContent({ data }: { data: BranchesPayload }) {
+function BranchesContent({ data, result, setResult, onSaved }: {
+  data: BranchesPayload;
+  result: TenantMutationResult | null;
+  setResult: (result: TenantMutationResult | null) => void;
+  onSaved: () => Promise<void>;
+}) {
   const t = useT();
+  const { isDemo } = useApp();
   const ports = usePorts();
   const slug = data.scope.slug;
   const [form, setForm] = useState<BranchForm | null>(null);
   const [editTarget, setEditTarget] = useState("");
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<TenantMutationResult | null>(null);
 
   const openCreate = () => {
     setResult(null);
@@ -73,6 +95,7 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
       });
       setResult(response);
       if (response.status !== "validation_error") setForm(null);
+      if (response.status === "saved") await onSaved();
     } catch {
       setResult({ status: "blocked", message: "The branch change could not be submitted." });
     } finally {
@@ -96,9 +119,13 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
         }
         meta={
           <>
-            <span>{data.branches.length} branch records</span>
-            <span>{data.limits.used} of {data.limits.maxBranches} active branches used</span>
-            <Badge tone="neutral">Synthetic demo data</Badge>
+            <span>{t("{count} branch records", { count: data.branches.length })}</span>
+            {data.limits.maxBranches > 0 ? (
+              <span>{t("{used} of {max} active branches used", { used: data.limits.used, max: data.limits.maxBranches })}</span>
+            ) : (
+              <span>{t("{used} active branches · plan limit not returned by the API", { used: data.limits.used })}</span>
+            )}
+            <DemoDataBadge />
           </>
         }
       />
@@ -114,12 +141,12 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
 
       <Card
         title="Branch records"
-        description="Capacity is a planning value. Enrollment still checks the plan learner quota."
+        description="Branch records come from the workspace API. Capacity and department counts are not part of the branch projection."
         action={
           <div className={styles.toolbarRow}>
             <div className={styles.filterField}>
               <label className={styles.filterLabel} htmlFor="branch-edit-select">
-                Edit an existing branch
+                {t("Edit an existing branch")}
               </label>
               <Select id="branch-edit-select" value={editTarget} onChange={(event) => setEditTarget(event.target.value)}>
                 <option value="">{t("Select a branch…")}</option>
@@ -133,8 +160,14 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
             <Button
               size="sm"
               variant="secondary"
-              disabled={!editTarget}
-              disabledReason={!editTarget ? "Choose a branch to edit first." : undefined}
+              disabled={!editTarget || !isDemo}
+              disabledReason={
+                !editTarget
+                  ? "Choose a branch to edit first."
+                  : isDemo
+                    ? undefined
+                    : "Editing a branch has no API endpoint in this build; only creation is supported."
+              }
               onClick={() => {
                 const target = data.branches.find((branch) => branch.id === editTarget);
                 if (target) openEdit(target);
@@ -147,7 +180,7 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
       >
         <DataTable table={data.table} />
         <div className={styles.cardActions}>
-          <span className={styles.muted}>{data.limits.note}</span>
+          <span className={styles.muted}>{t(data.limits.note)}</span>
         </div>
       </Card>
 
@@ -173,16 +206,16 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
               <DefinitionList
                 items={department.groups.map((group) => ({
                   label: group.name,
-                  value: `${group.members} members · lead ${group.lead}`,
+                  value: t("{count} members · lead {lead}", { count: group.members, lead: group.lead }),
                 }))}
               />
             </div>
           ))}
           {data.departments.length === 0 ? (
-            <p className={styles.muted}>No departments are configured in this branch scope.</p>
+            <p className={styles.muted}>{t("No departments are configured in this branch scope.")}</p>
           ) : null}
         </div>
-        <p className={styles.fieldNote}>{data.note}</p>
+        <p className={styles.fieldNote}>{t(data.note)}</p>
       </Card>
 
       <Alert tone="info" title="Inactive branch behavior">
@@ -197,7 +230,14 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
       >
         <DefinitionList
           items={[
-            { label: "Active branches", value: `${data.limits.used} of ${data.limits.maxBranches}` },
+            {
+              label: "Active branches",
+              value:
+                data.limits.maxBranches > 0
+                  ? t("{used} of {max}", { used: data.limits.used, max: data.limits.maxBranches })
+                  : String(data.limits.used),
+            },
+            { label: "Plan branch limit", value: data.limits.maxBranches > 0 ? String(data.limits.maxBranches) : t("Not returned by the API") },
             { label: "Retired records", value: String(data.branches.filter((branch) => branch.status === "inactive").length) },
             { label: "Canonical workspace route", value: `/t/${slug}` },
           ]}
@@ -215,8 +255,13 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
         {form ? (
           <div className={styles.dialogForm}>
             <p className={styles.dialogNote}>
-              This form validates locally. A production save requires server checks for plan limits, member scope and
-              audit; nothing is persisted in this demo.
+              {isDemo
+                ? t(
+                    "This form validates locally. A production save requires server checks for plan limits, member scope and audit; nothing is persisted in this demo.",
+                  )
+                : t(
+                    "The API stores the branch code, name and time zone. Capacity and status are not part of branch creation and are not sent.",
+                  )}
             </p>
             <Field label="Branch name" htmlFor="branch-name" required error={fieldError("name")}>
               <Input
@@ -235,26 +280,30 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
                   placeholder="BDG"
                 />
               </Field>
-              <Field label="Learner capacity" htmlFor="branch-capacity" required error={fieldError("capacity")}>
-                <Input
-                  id="branch-capacity"
-                  type="number"
-                  min={1}
-                  value={form.capacity}
-                  onChange={(event) => setForm({ ...form, capacity: event.target.value })}
-                  placeholder="500"
-                />
-              </Field>
-              <Field label="Status" htmlFor="branch-status" hint="Inactive branches stay read-only.">
-                <Select
-                  id="branch-status"
-                  value={form.status}
-                  onChange={(event) => setForm({ ...form, status: event.target.value === "inactive" ? "inactive" : "active" })}
-                >
-                  <option value="active">{t("Active")}</option>
-                  <option value="inactive">{t("Inactive")}</option>
-                </Select>
-              </Field>
+              {isDemo ? (
+                <>
+                  <Field label="Learner capacity" htmlFor="branch-capacity" required error={fieldError("capacity")}>
+                    <Input
+                      id="branch-capacity"
+                      type="number"
+                      min={1}
+                      value={form.capacity}
+                      onChange={(event) => setForm({ ...form, capacity: event.target.value })}
+                      placeholder="500"
+                    />
+                  </Field>
+                  <Field label="Status" htmlFor="branch-status" hint="Inactive branches stay read-only.">
+                    <Select
+                      id="branch-status"
+                      value={form.status}
+                      onChange={(event) => setForm({ ...form, status: event.target.value === "inactive" ? "inactive" : "active" })}
+                    >
+                      <option value="active">{t("Active")}</option>
+                      <option value="inactive">{t("Inactive")}</option>
+                    </Select>
+                  </Field>
+                </>
+              ) : null}
               <Field label="Time zone" htmlFor="branch-tz">
                 <Select
                   id="branch-tz"
@@ -269,7 +318,7 @@ function BranchesContent({ data }: { data: BranchesPayload }) {
               </Field>
             </div>
             <p className={styles.dialogNote}>
-              Need the organization settings?{" "}
+              {t("Need the organization settings?")}{" "}
               <ButtonLink href={`/t/${slug}/organization/members`} size="sm" variant="tertiary">
                 Manage members
               </ButtonLink>

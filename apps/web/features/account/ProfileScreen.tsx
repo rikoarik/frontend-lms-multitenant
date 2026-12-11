@@ -17,37 +17,50 @@ import styles from "./account.module.css";
 
 export function ProfileScreen() {
   const { data, status, error, reload } = useScreenData("AU-02");
+  // Owned above the content so a reload after a mutation cannot unmount the
+  // confirmation the user just earned.
+  const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   if (status === "loading") return <LoadingState label="Loading account" />;
   if (status === "error" || !data) {
     return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
   }
-  return <ProfileContent data={data} reload={reload} />;
+  return <ProfileContent data={data} reload={reload} notice={notice} setNotice={setNotice} />;
 }
 
-function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload: () => void }) {
+function ProfileContent({
+  data,
+  reload,
+  notice,
+  setNotice,
+}: {
+  data: AccountProfilePayload;
+  reload: () => void;
+  notice: { tone: "success" | "danger"; text: string } | null;
+  setNotice: (notice: { tone: "success" | "danger"; text: string } | null) => void;
+}) {
   const ports = usePorts();
-  const { setLocale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const [preferences, setPreferences] = useState(data.preferences);
-  const [saveState, setSaveState] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
+  const [baseline, setBaseline] = useState(data.preferences);
   const [saving, setSaving] = useState(false);
   const [sessionToRevoke, setSessionToRevoke] = useState<SessionDeviceVM | null>(null);
   const [revoking, setRevoking] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
-  const [deleteState, setDeleteState] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const [exportState, setExportState] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const savePreferences = async () => {
     setSaving(true);
-    setSaveState(null);
+    setNotice(null);
     try {
       const result = await ports.actions.updatePreferences(preferences);
-      setSaveState({ tone: result.status === "saved" ? "success" : "danger", text: result.message });
-      reload();
+      setNotice({ tone: result.status === "saved" ? "success" : "danger", text: result.message });
+      if (result.status === "saved") setBaseline(preferences);
     } catch (error) {
-      setSaveState({ tone: "danger", text: actionErrorMessage(error, "Preferences could not be saved.") });
+      setNotice({ tone: "danger", text: actionErrorMessage(error, "Preferences could not be saved.") });
     } finally {
       setSaving(false);
     }
@@ -60,7 +73,7 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
     try {
       const result = await ports.actions.revokeSession({ sessionId: sessionToRevoke.id });
       if (result.status === "revoked") {
-        setSaveState({ tone: "success", text: result.message });
+        setNotice({ tone: "success", text: result.message });
         setSessionToRevoke(null);
         reload();
       } else {
@@ -76,12 +89,16 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
   };
 
   const requestExport = async () => {
+    if (exporting) return;
+    setExporting(true);
     try {
       const result = await ports.actions.requestAccountExport();
       setExportState(result.message);
       reload();
     } catch (error) {
       setExportState(actionErrorMessage(error, "The export request could not be queued."));
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -89,8 +106,8 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
     setDeleteError(null);
     try {
       const result = await ports.actions.requestAccountDeletion({ confirmation: deleteConfirm });
-      if (result.status === "scheduled") {
-        setDeleteState(result.message);
+      if (result.status === "scheduled" || result.status === "recorded") {
+        setNotice({ tone: "success", text: result.message });
         setDeleteOpen(false);
         setDeleteConfirm("");
         reload();
@@ -109,16 +126,16 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
       <PageHeader
         eyebrow="Global account"
         title="Profile & preferences"
-        description="This account is independent of tenant navigation. Membership roles, organization branding and permissions stay inside each workspace."
+        description="This account stays consistent across every organization you join. Workspace roles, branding, and permissions are managed inside each organization."
         meta={
           <>
             <Badge tone="neutral">{preferences.locale === "id" ? "Bahasa Indonesia" : "English"}</Badge>
             <span>{data.user.timeZone}</span>
-            <span>User ID {data.user.id}</span>
+            <span>{t("User ID {id}", { id: data.user.id })}</span>
           </>
         }
       />
-      {saveState ? <Alert tone={saveState.tone}>{saveState.text}</Alert> : null}
+      {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
 
       <div className={styles.grid}>
         <div className={styles.stack}>
@@ -179,7 +196,7 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
               <Button variant="primary" loading={saving} onClick={() => void savePreferences()}>
                 Save preferences
               </Button>
-              <Button variant="tertiary" onClick={() => setPreferences(data.preferences)} disabled={saving}>
+              <Button variant="tertiary" onClick={() => setPreferences(baseline)} disabled={saving}>
                 Reset to last saved
               </Button>
             </div>
@@ -188,7 +205,7 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
           <Card
             title="Active sessions"
             description="Revoke anything you do not recognize. The current session must be ended by signing out."
-            action={<Badge tone="neutral">{data.sessions.length} shown</Badge>}
+            action={<Badge tone="neutral">{t("{count} shown", { count: data.sessions.length })}</Badge>}
           >
             {data.sessions.length === 0 ? (
               <EmptyState
@@ -215,7 +232,10 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
                         ) : null}
                       </p>
                       <p className={styles.sessionMeta}>
-                        {session.location} · last active {formatDateTime(session.lastActiveAt, preferences.locale, preferences.timeZone)}
+                        {t("{location} · last active {at}", {
+                          location: session.location,
+                          at: formatDateTime(session.lastActiveAt, locale, preferences.timeZone),
+                        })}
                       </p>
                     </div>
                     <div>
@@ -236,33 +256,40 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
             )}
           </Card>
 
-          <Card title="Data & privacy" description="Requests are recorded with a status; no production job runs in this demo.">
+          <Card title="Data & privacy" description="Requests are recorded with a server status. Deletion is not executed by this build.">
             <div className={styles.dataBlock}>
               <div>
-                <p className={styles.dataTitle}>Export account data</p>
+                <p className={styles.dataTitle}>{t("Export account data")}</p>
                 <p className={styles.dataText}>
-                  Included categories: {data.dataCategories.join(", ")}. A production export is delivered through an
-                  authenticated, expiring link.
+                  {t("Included categories: {categories}. A production export is delivered through an authenticated, expiring link.", {
+                    categories: data.dataCategories.map((cat) => t(cat)).join(", "),
+                  })}
                 </p>
               </div>
               <div>
                 {data.exportRequest ? (
-                  <Badge tone="info">{data.exportRequest.status} · requested {formatDateTime(data.exportRequest.requestedAt, preferences.locale, preferences.timeZone)}</Badge>
+                  <Badge tone="info">
+                    {t("{status} · requested {at}", {
+                      status: t(data.exportRequest.status),
+                      at: formatDateTime(data.exportRequest.requestedAt, locale, preferences.timeZone),
+                    })}
+                  </Badge>
                 ) : null}
-                <Button size="sm" variant="secondary" onClick={() => void requestExport()}>
+                <Button size="sm" variant="secondary" loading={exporting} onClick={() => void requestExport()}>
                   Request export
                 </Button>
               </div>
             </div>
-            {exportState ? <p className={styles.dataText}>{exportState}</p> : null}
+            {exportState ? <p className={styles.dataText}>{t(exportState)}</p> : null}
 
             <hr className={styles.divider} />
             <div className={styles.dangerZone}>
               <div>
-                <p className={styles.dataTitle}>Delete account</p>
+                <p className={styles.dataTitle}>{t("Delete account")}</p>
                 <p className={styles.dataText}>
-                  Deletion is blocked while you are the sole owner of a workspace. This demo only records a request;
-                  nothing is deleted.
+                  {t(
+                    "Deletion is blocked while you are the sole owner of a workspace. This build only records a request; nothing is deleted.",
+                  )}
                 </p>
               </div>
               <Button variant="danger" onClick={() => { setDeleteError(null); setDeleteConfirm(""); setDeleteOpen(true); }}>
@@ -271,11 +298,15 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
             </div>
             {data.deletionRequest ? (
               <Alert tone="warning" title="Deletion request recorded">
-                Status: {data.deletionRequest.status} · requested {formatDateTime(data.deletionRequest.requestedAt, preferences.locale, preferences.timeZone)}. An owner
-                transfer or workspace closure may be required first.
+                {t(
+                  "Status: {status} · requested {at}. An owner transfer or workspace closure may be required first.",
+                  {
+                    status: t(data.deletionRequest.status),
+                    at: formatDateTime(data.deletionRequest.requestedAt, locale, preferences.timeZone),
+                  },
+                )}
               </Alert>
             ) : null}
-            {deleteState ? <p className={styles.dataText}>{deleteState}</p> : null}
           </Card>
         </div>
 
@@ -284,8 +315,8 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
             <DefinitionList
               items={[
                 { label: "Workspaces", value: "Managed from Workspaces" },
-                { label: "Security", value: "MFA simulated" },
-                { label: "Data region", value: "Demo only" },
+                { label: "Security", value: "MFA not enabled (A13 pending)" },
+                { label: "Data region", value: "Not configured" },
               ]}
             />
             <div className={styles.actions}>
@@ -294,17 +325,27 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
               </ButtonLink>
             </div>
           </Card>
-          <Alert tone="info" title="Frontend-only evidence">
-            Session revocation, export and deletion are deterministic mock responses. They are not real security
-            operations and do not prove account deletion.
+          <Alert tone="info" title="What is real here">
+            {t(
+              "Revoking a session invalidates that token on the server. "
+              + "An export request records your data-subject request in the active workspace; "
+              + "the tenant privacy workflow verifies and executes it. "
+              + "Deleting an account only records a request; nothing is deleted until "
+              + "the retention and verification flow is approved.",
+            )}
           </Alert>
           <Card title="Need help?">
             <p className={styles.dataText}>
-              Use the tenant audit & support page for workspace issues. Never send passwords or full payment details.
+              {t("Press Cmd+K (or Ctrl+K) anywhere to jump to settings, switch workspaces, or find support tools.")}
             </p>
-            <Link href="/status/recovery" className={styles.sideLink}>
-              Open recovery states
-            </Link>
+            <div className={styles.actions}>
+              <Link href="/account/workspaces" className={styles.sideLink}>
+                {t("Workspaces & invitations")}
+              </Link>
+              <Link href="/status/recovery" className={styles.sideLink}>
+                {t("Open recovery states")}
+              </Link>
+            </div>
           </Card>
         </aside>
       </div>
@@ -321,8 +362,10 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
         {sessionToRevoke ? (
           <>
             <p>
-              {sessionToRevoke.device} in {sessionToRevoke.location} will be signed out. In production the session
-              token is invalidated server-side.
+              {t("{device} in {location} will be signed out. The session token is invalidated server-side.", {
+                device: sessionToRevoke.device,
+                location: sessionToRevoke.location,
+              })}
             </p>
             {revokeError ? (
               <div style={{ marginTop: "var(--space-3)" }}>
@@ -342,7 +385,7 @@ function ProfileContent({ data, reload }: { data: AccountProfilePayload; reload:
         destructive
       >
         <p>
-          This demo records a request only. Type <strong>DELETE</strong> to confirm the acknowledgement.
+          {t("This records a request only. Type")} <strong>DELETE</strong> {t("to confirm the acknowledgement.")}
         </p>
         {deleteError ? (
           <div style={{ marginTop: "var(--space-3)" }}>

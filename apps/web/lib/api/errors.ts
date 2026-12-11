@@ -20,6 +20,11 @@ export function isPortError(error: unknown): error is PortError {
 }
 
 export const portErrorCopy: Record<PortErrorCode, { title: string; description: string; action: string }> = {
+  session_expired: {
+    title: "Session expired",
+    description: "Your session expired; sign in again.",
+    action: "Sign in",
+  },
   denied: {
     title: "You do not have access to this area",
     description:

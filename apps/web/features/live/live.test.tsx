@@ -1,5 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { LiveReviewPayload, LiveSessionsPayload } from "@/lib/api/types";
+import { I18nProvider } from "@/lib/i18n/provider";
 import { createDemoRuntime } from "@/mocks/adapter";
+import { LiveReviewScreen, LiveSessionsScreen } from "./screens";
+
+const screenData = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/api/context", () => ({
+  useScreenData: screenData,
+  usePorts: () => ({}),
+}));
+
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ sessionId: "review-session" }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 const runtime = () => createDemoRuntime();
 
@@ -118,5 +134,86 @@ describe("FE08 attendance and replay", () => {
     await expect(
       ports.actions.correctAttendance({ sessionId: "lv_leadership_ended", attendanceId: "att_4", minutes: 42, reason: "Not allowed here" }),
     ).rejects.toMatchObject({ code: "denied" });
+  });
+});
+
+describe("LV-04 review presentation", () => {
+  const joinedAt = "2026-12-04T20:01:00Z";
+  const occurredAt = "2026-12-04T20:59:00Z";
+
+  async function reviewData(timezone: string): Promise<LiveReviewPayload> {
+    const ports = await asInstructor();
+    const demo = await ports.data.get("LV-04", { id: "lv_leadership_ended" });
+    return {
+      ...demo,
+      scope: { ...demo.scope, roleLabel: "Owner", branchLabel: "Selected branch", branchScope: "single" },
+      session: { id: "review-session", title: "Branch workshop", startedAt: null, timezone, branchLabel: "Actual branch" },
+      attendance: [
+        { id: "u1", name: "u1", joinedAt, leftAt: occurredAt, minutes: 51 },
+        { id: "u2", name: "u2", joinedAt: "2026-12-04T20:01:00", leftAt: null, minutes: 0 },
+        { id: "u3", name: "u3", joinedAt: null, leftAt: null, minutes: null },
+      ],
+      correctionDisabledReason: "Attendance corrections are unavailable. This review is read-only.",
+      history: [{ id: "m1", actor: "u9", target: "u1", action: "Mute", at: occurredAt, reason: "Session policy" }],
+      notices: [],
+    };
+  }
+
+  it.each([
+    { locale: "en", branch: "Session branch: Actual branch", minutes: "51 min", zero: "0 min", joined: "Joined", left: "Left", target: "Target", notRecorded: "Time not recorded", noMinutes: "No presence minutes recorded", date: "5 Dec 2026" },
+    { locale: "id", branch: "Cabang sesi: Actual branch", minutes: "51 mnt", zero: "0 mnt", joined: "Bergabung", left: "Keluar", target: "Sasaran", notRecorded: "Waktu tidak tercatat", noMinutes: "Belum ada menit kehadiran yang tercatat", date: "5 Des 2026" },
+  ] as const)("shows branch, arbitrary minutes, timestamps and target in $locale", async ({ locale, branch, minutes, zero, joined, left, target, notRecorded, noMinutes, date }) => {
+    const data = await reviewData("Asia/Jakarta");
+    screenData.mockReturnValue({ data, status: "success" });
+    render(<I18nProvider initialLocale={locale}><LiveReviewScreen /></I18nProvider>);
+
+    expect(screen.getByText(branch)).toBeVisible();
+    expect(screen.queryByText("Selected branch")).not.toBeInTheDocument();
+    expect(screen.getByText(minutes)).toBeVisible();
+    expect(screen.getByText(zero)).toBeVisible();
+    expect(screen.getByText(noMinutes)).toBeVisible();
+    expect(screen.getByText(new RegExp(`^${joined}: ${date}.*03[.:]01$`))).toBeVisible();
+    expect(screen.getByText(new RegExp(`^${left}: ${date}.*03[.:]59$`))).toBeVisible();
+    expect(screen.getAllByText(`${joined}: ${notRecorded}`, { exact: true })).toHaveLength(2);
+    expect(screen.getAllByText(`${left}: ${notRecorded}`, { exact: true })).toHaveLength(2);
+    expect(screen.getByText(`${target}: u1`)).toBeVisible();
+    expect(screen.getByText(new RegExp(`u9.*${date}.*03[.:]59.*Session policy`))).toBeVisible();
+  });
+
+  it("labels an unassigned session without showing the selected branch", async () => {
+    const data = await reviewData("UTC");
+    screenData.mockReturnValue({ data: { ...data, session: { ...data.session, branchLabel: null } }, status: "success" });
+    render(<I18nProvider initialLocale="en"><LiveReviewScreen /></I18nProvider>);
+
+    const scope = screen.getByRole("group", { name: "Live session scope" });
+    expect(within(scope).getByText("Session branch: No branch assigned")).toBeVisible();
+    expect(within(scope).queryByText("Selected branch")).not.toBeInTheDocument();
+  });
+
+  it.each(["invalid/zone", ""])("falls back to UTC and labels it when the session zone is %j", async (timezone) => {
+    const data = await reviewData(timezone);
+    screenData.mockReturnValue({ data, status: "success" });
+    render(<I18nProvider initialLocale="en"><LiveReviewScreen /></I18nProvider>);
+
+    expect(screen.getByText("Time zone: UTC")).toBeVisible();
+    expect(screen.getByText(/^Joined: 4 Dec 2026.*20:01$/)).toBeVisible();
+    expect(screen.getByText(/u9.*4 Dec 2026.*20:59/)).toBeVisible();
+  });
+});
+
+describe("LV-01 attendance review link", () => {
+  it.each([true, false])("renders only an available review link (%s)", async (hasLink) => {
+    const ports = await asInstructor();
+    const sessions = await ports.data.get("LV-01");
+    const href = "/t/nusantara/live/sessions/review-session/review";
+    const data: LiveSessionsPayload = { ...sessions, reviewHref: hasLink ? href : undefined };
+    screenData.mockReturnValue({ data, status: "success" });
+    render(<I18nProvider initialLocale="id"><LiveSessionsScreen /></I18nProvider>);
+
+    const detail = screen.getByRole("heading", { level: 2, name: "Tinjauan langsung aljabar" }).closest("section");
+    expect(detail).not.toBeNull();
+    const link = within(detail!).queryByRole("link", { name: "Tinjau kehadiran" });
+    if (hasLink) expect(link).toHaveAttribute("href", href);
+    else expect(link).not.toBeInTheDocument();
   });
 });

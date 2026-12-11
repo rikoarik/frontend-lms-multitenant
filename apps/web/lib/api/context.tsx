@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { isPortError, PortError, portErrorCopy } from "./errors";
+import { isPortError, PortError } from "./errors";
 import type { AppPorts, AppRuntime, ScreenId, ScreenQuery } from "./ports";
 import { createRuntime } from "./runtime";
 import type { Scenario, SessionVM, WorkspaceMode } from "./types";
@@ -21,7 +21,6 @@ interface AppContextValue {
   session: SessionVM | null;
   sessionStatus: "loading" | "ready" | "error";
   sessionError: PortError | null;
-  fatal: PortError | null;
   scopeKey: string;
   busy: boolean;
   scenario: Scenario;
@@ -61,29 +60,22 @@ export function AppProviders({ children, runtime, initialSession }: AppProviders
     initialSession ? "ready" : "loading",
   );
   const [sessionError, setSessionError] = useState<PortError | null>(null);
-  const [fatal, setFatal] = useState<PortError | null>(null);
   const [scopeVersion, setScopeVersion] = useState(0);
+  const sessionRevision = useRef(0);
   const [busy, setBusy] = useState(false);
   const [scenario, setScenarioState] = useState<Scenario>(() => ports.demo?.getScenario() ?? "success");
-  const mounted = useRef(true);
   const storedIdentity = useRef<string | null>(
     typeof window === "undefined" ? null : window.sessionStorage.getItem("lms.demoIdentity"),
   );
 
   useEffect(() => {
-    mounted.current = true;
-    if (initialSession) return () => {
-      mounted.current = false;
-    };
+    if (initialSession) return;
+    let cancelled = false;
+    const revision = sessionRevision.current;
     const load = async () => {
       if (runtimeValue.demo && ports.demo && storedIdentity.current) {
         try {
-          const next = await ports.demo.switchIdentity(storedIdentity.current);
-          if (mounted.current) {
-            setSession(next);
-            setSessionStatus("ready");
-          }
-          return;
+          return await ports.demo.switchIdentity(storedIdentity.current);
         } catch {
           storedIdentity.current = null;
           window.sessionStorage.removeItem("lms.demoIdentity");
@@ -93,28 +85,28 @@ export function AppProviders({ children, runtime, initialSession }: AppProviders
     };
     load()
       .then((next) => {
-        if (!mounted.current || !next) return;
+        if (cancelled || sessionRevision.current !== revision) return;
         setSession(next);
         setSessionStatus("ready");
       })
       .catch((error: unknown) => {
-        if (!mounted.current) return;
+        if (cancelled || sessionRevision.current !== revision) return;
         const failure =
           isPortError(error)
             ? error
             : new PortError("error", error instanceof Error ? error.message : "Session could not be loaded.");
         setSessionError(failure);
         setSessionStatus("error");
-        if (!runtimeValue.demo) setFatal(failure);
       });
     return () => {
-      mounted.current = false;
+      cancelled = true;
     };
   }, [ports, initialSession, runtimeValue.demo]);
 
-
-  const applySession = useCallback((next: SessionVM) => {
+  const applySession = useCallback((next: SessionVM | null) => {
+    sessionRevision.current += 1;
     setSession(next);
+    setSessionError(null);
     setSessionStatus("ready");
     setScopeVersion((version) => version + 1);
   }, []);
@@ -200,7 +192,6 @@ export function AppProviders({ children, runtime, initialSession }: AppProviders
     session,
     sessionStatus,
     sessionError,
-    fatal,
     scopeKey,
     busy,
     scenario,
@@ -213,19 +204,6 @@ export function AppProviders({ children, runtime, initialSession }: AppProviders
     activeMembership,
   };
 
-  if (fatal) {
-    const copy = portErrorCopy[fatal.code] ?? portErrorCopy.error;
-    return (
-      <main className="type-body" style={{ padding: "var(--space-8)", maxWidth: "var(--size-prose-max)" }}>
-        <h1 className="type-h1">{copy.title}</h1>
-        <p style={{ marginTop: "var(--space-3)", color: "var(--color-text-secondary)" }}>{copy.description}</p>
-        <p className="type-meta" style={{ marginTop: "var(--space-4)", color: "var(--color-text-muted)" }}>
-          This build fails closed: synthetic data is never used as a fallback.
-        </p>
-      </main>
-    );
-  }
-
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
@@ -236,7 +214,7 @@ interface ScreenState<K extends ScreenId> {
   reload: () => void;
 }
 
-export function useScreenData<K extends ScreenId>(screen: K, query: ScreenQuery = {}): ScreenState<K> {
+export function useScreenData<K extends ScreenId>(screen: K, query: ScreenQuery = {}, scope: "session" | "public" = "session"): ScreenState<K> {
   const { ports, session, scopeKey, scenario } = useApp();
   const queryKey = JSON.stringify(query);
   const [reloadKey, setReloadKey] = useState(0);
@@ -245,14 +223,17 @@ export function useScreenData<K extends ScreenId>(screen: K, query: ScreenQuery 
     data: null,
     error: null,
   });
-  const tenantSlug = session?.memberships.find((membership) => membership.tenantId === session.activeTenantId)?.slug;
+  const tenantSlug = scope === "session"
+    ? session?.memberships.find((membership) => membership.tenantId === session.activeTenantId)?.slug
+    : undefined;
+  const requestScope = scope === "session" ? scopeKey : "public";
 
   useEffect(() => {
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a new request identity must reset to loading before the async read
     setState({ status: "loading", data: null, error: null });
     ports.data
-      .get(screen, { ...(JSON.parse(queryKey) as ScreenQuery), tenantSlug })
+      .get(screen, { tenantSlug, ...(JSON.parse(queryKey) as ScreenQuery) })
       .then((data) => {
         if (cancelled) return;
         setState({ status: "success", data, error: null });
@@ -266,7 +247,7 @@ export function useScreenData<K extends ScreenId>(screen: K, query: ScreenQuery 
     return () => {
       cancelled = true;
     };
-  }, [ports, screen, queryKey, scopeKey, scenario, tenantSlug, reloadKey]);
+  }, [ports, screen, queryKey, requestScope, scenario, tenantSlug, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
   return { ...state, reload };

@@ -5,6 +5,7 @@ import type { PlatformBillingPayload } from "@/lib/api/types";
 import { Badge, Button } from "@/components/ui/controls";
 import { Card, DataTable, DefinitionList, MetricCard, PageHeader } from "@/components/ui/layout";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
+import { useT } from "@/lib/i18n/provider";
 import { AccessNotice } from "./shared";
 import styles from "./platform.module.css";
 
@@ -18,6 +19,7 @@ export function PlatformBillingScreen() {
 }
 
 function BillingContent({ data }: { data: PlatformBillingPayload }) {
+  const t = useT();
   return (
     <div className={styles.page}>
       <PageHeader
@@ -27,10 +29,14 @@ function BillingContent({ data }: { data: PlatformBillingPayload }) {
         meta={
           <>
             <Badge tone="neutral">{data.access.roleLabel}</Badge>
-            <span>As of {data.asOf}</span>
-            <Badge tone={data.summary.pending > 0 ? "warning" : "success"}>
-              {data.summary.pending} pending verification
-            </Badge>
+            <span>{t("As of {asOf}", { asOf: data.asOf })}</span>
+            {data.rows.length > 0 ? (
+              <Badge tone={data.summary.pending > 0 ? "warning" : "success"}>
+                {t("{count} pending verification", { count: data.summary.pending })}
+              </Badge>
+            ) : (
+              <Badge tone="neutral">{t("No reconciliation source")}</Badge>
+            )}
           </>
         }
       />
@@ -65,7 +71,7 @@ function BillingContent({ data }: { data: PlatformBillingPayload }) {
           <ul className={styles.grantList}>
             {data.ledger.points.map((point) => (
               <li key={point} className={styles.grantRow}>
-                <p className={styles.muted}>{point}</p>
+                <p className={styles.muted}>{t(point)}</p>
               </li>
             ))}
           </ul>
@@ -86,18 +92,18 @@ function BillingContent({ data }: { data: PlatformBillingPayload }) {
                 <div className={styles.grantBody}>
                   <p className={styles.grantTitle}>{note.invoiceId}</p>
                   <p className={styles.muted}>
-                    {note.note} · {note.owner} · {note.at.slice(0, 16).replace("T", " ")}
+                    {t(note.note)} · {note.owner} · {note.at.slice(0, 16).replace("T", " ")}
                   </p>
                 </div>
               </li>
             ))}
           </ul>
-          <p className={styles.muted}>{data.cardNote}</p>
+          <p className={styles.muted}>{t(data.cardNote)}</p>
           <div className={styles.actions}>
             <Button variant="secondary" disabledReason={data.exportDisabledReason}>
               Export reconciliation
             </Button>
-            <span className={styles.muted}>{data.exportDisabledReason}</span>
+            <span className={styles.muted}>{t(data.exportDisabledReason)}</span>
           </div>
         </Card>
       </div>

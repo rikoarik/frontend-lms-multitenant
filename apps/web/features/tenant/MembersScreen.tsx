@@ -6,17 +6,18 @@ import { Card, PageHeader } from "@/components/ui/layout";
 import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/forms";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
-import { usePorts, useScreenData } from "@/lib/api/context";
+import { useApp, usePorts, useScreenData } from "@/lib/api/context";
 import { useT } from "@/lib/i18n/provider";
 import type { MemberStatus, MemberVM, MembersPayload, TenantMutationResult } from "@/lib/api/types";
-import { NoticeList, ScopeBar, ScopeNotice, ScrollableRegion } from "./shared";
+import { DemoDataBadge, NoticeList, ScopeBar, ScopeNotice, ScrollableRegion } from "./shared";
 import styles from "./tenant.module.css";
 
-const STATUS_TONE: Record<MemberStatus, "success" | "info" | "warning" | "neutral"> = {
+const STATUS_TONE: Record<MemberStatus, "success" | "info" | "warning" | "neutral" | "danger"> = {
   active: "success",
   invited: "info",
   suspended: "warning",
   expired: "neutral",
+  revoked: "danger",
 };
 
 const STATUS_LABEL: Record<MemberStatus, string> = {
@@ -24,6 +25,7 @@ const STATUS_LABEL: Record<MemberStatus, string> = {
   invited: "Invited",
   suspended: "Suspended",
   expired: "Expired invitation",
+  revoked: "Revoked",
 };
 
 interface InviteForm {
@@ -35,15 +37,28 @@ interface InviteForm {
 
 export function MembersScreen() {
   const { data, status, error, reload } = useScreenData("TN-03");
+  // Kept above the data boundary so the confirmation survives the roster reload.
+  const [result, setResult] = useState<TenantMutationResult | null>(null);
   if (status === "loading") return <LoadingState label="Loading members" />;
   if (status === "error" || !data) {
     return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   }
-  return <MembersContent data={data} />;
+  return <MembersContent data={data} reload={reload} result={result} onResult={setResult} />;
 }
 
-function MembersContent({ data }: { data: MembersPayload }) {
+function MembersContent({
+  data,
+  reload,
+  result,
+  onResult: setResult,
+}: {
+  data: MembersPayload;
+  reload: () => void;
+  result: TenantMutationResult | null;
+  onResult: (result: TenantMutationResult | null) => void;
+}) {
   const t = useT();
+  const { isDemo } = useApp();
   const ports = usePorts();
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("all");
@@ -51,7 +66,6 @@ function MembersContent({ data }: { data: MembersPayload }) {
   const [memberStatus, setMemberStatus] = useState<"all" | MemberStatus>("all");
   const [invite, setInvite] = useState<InviteForm | null>(null);
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<TenantMutationResult | null>(null);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<TenantMutationResult | null>(null);
   const [toSuspend, setToSuspend] = useState<MemberVM | null>(null);
@@ -102,6 +116,7 @@ function MembersContent({ data }: { data: MembersPayload }) {
       });
       setResult(response);
       if (response.status !== "validation_error") setInvite(null);
+      if (response.status === "saved") reload();
     } catch {
       setResult({ status: "blocked", message: "The invitation could not be submitted." });
     } finally {
@@ -117,6 +132,12 @@ function MembersContent({ data }: { data: MembersPayload }) {
         fileName: data.csvPreview.fileName,
         validRows: data.csvPreview.summary.valid,
         skippedRows: data.csvPreview.summary.errors + data.csvPreview.summary.warnings,
+        rows: data.csvPreview.rows.map((row) => ({
+          name: row.name,
+          email: row.email ?? "",
+          role: row.role ?? "",
+          branch: row.branch,
+        })),
       });
       setImportResult(response);
     } catch {
@@ -169,11 +190,11 @@ function MembersContent({ data }: { data: MembersPayload }) {
         }
         meta={
           <>
-            <span>{totals.all} shown</span>
-            <span>{totals.active} active</span>
-            <span>{totals.invited} invited</span>
-            <span>{totals.suspended} suspended</span>
-            <Badge tone="neutral">Synthetic demo data</Badge>
+            <span>{t("{count} shown", { count: totals.all })}</span>
+            <span>{t("{count} active", { count: totals.active })}</span>
+            <span>{t("{count} invited", { count: totals.invited })}</span>
+            <span>{t("{count} suspended", { count: totals.suspended })}</span>
+            <DemoDataBadge />
           </>
         }
       />
@@ -253,13 +274,13 @@ function MembersContent({ data }: { data: MembersPayload }) {
         </div>
 
         <p className={styles.memberCount} role="status">
-          Showing {rows.length} of {data.members.length} members in this scope
+          {t("Showing {shown} of {total} members in this scope", { shown: rows.length, total: data.members.length })}
         </p>
 
         <ScrollableRegion label="Member directory, scrollable" className={`${styles.tableWrap} ${styles.memberTable}`}>
           <table className={styles.table}>
             <caption>
-              {rows.length} of {data.members.length} members in scope
+              {t("{shown} of {total} members in scope", { shown: rows.length, total: data.members.length })}
             </caption>
             <thead>
               <tr>
@@ -279,7 +300,7 @@ function MembersContent({ data }: { data: MembersPayload }) {
                   <td colSpan={6}>
                     <span className={styles.cellPrimary}>{t("No members match these filters")}</span>
                     <span className={styles.cellSub}>
-                      Clear the filters, or invite a person if the roster is genuinely empty.
+                      {t("Clear the filters, or invite a person if the roster is genuinely empty.")}
                     </span>
                   </td>
                 </tr>
@@ -291,17 +312,17 @@ function MembersContent({ data }: { data: MembersPayload }) {
                         type="button"
                         className={styles.nameButton}
                         onClick={() => setSelectedMember(member)}
-                        aria-label={`View details for ${member.name}`}
+                        aria-label={t("View details for {name}", { name: member.name })}
                       >
                         {member.name}
                       </button>
                       <span className={styles.cellSub}>{member.email}</span>
                     </td>
-                    <td>{member.roleLabels.join(", ")}</td>
-                    <td>{member.branchLabels.join(", ")}</td>
+                    <td>{member.roleLabels.map((label) => t(label)).join(", ")}</td>
+                    <td>{member.branchLabels.map((label) => t(label)).join(", ")}</td>
                     <td>
                       <Badge tone={STATUS_TONE[member.status]}>{t(STATUS_LABEL[member.status])}</Badge>
-                      {member.note ? <span className={styles.cellSub}>{member.note}</span> : null}
+                      {member.note ? <span className={styles.cellSub}>{t(member.note)}</span> : null}
                     </td>
                     <td>{member.lastActiveAt}</td>
                     <td className={styles.alignEnd}>
@@ -347,7 +368,7 @@ function MembersContent({ data }: { data: MembersPayload }) {
                       type="button"
                       className={styles.nameButton}
                       onClick={() => setSelectedMember(member)}
-                      aria-label={`View details for ${member.name}`}
+                      aria-label={t("View details for {name}", { name: member.name })}
                     >
                       {member.name}
                     </button>
@@ -356,10 +377,10 @@ function MembersContent({ data }: { data: MembersPayload }) {
                   <Badge tone={STATUS_TONE[member.status]}>{t(STATUS_LABEL[member.status])}</Badge>
                 </div>
                 <p className={styles.memberCardMeta}>
-                  {member.roleLabels.join(", ")} · {member.branchLabels.join(", ")}
+                  {member.roleLabels.map((label) => t(label)).join(", ")} · {member.branchLabels.map((label) => t(label)).join(", ")}
                 </p>
                 <p className={styles.memberCardMeta}>{t("Last active")} {member.lastActiveAt}</p>
-                {member.note ? <p className={styles.memberCardMeta}>{member.note}</p> : null}
+                {member.note ? <p className={styles.memberCardMeta}>{t(member.note)}</p> : null}
                 <div className={styles.rowActions}>
                   <Button
                     size="sm"
@@ -387,7 +408,9 @@ function MembersContent({ data }: { data: MembersPayload }) {
         </ul>
 
         <p className={styles.fieldNote}>
-          {data.note} Suspension blocks sign-in and enrollment; it never deletes assessment history.
+          {t("{note} Suspension blocks sign-in and enrollment; it never deletes assessment history.", {
+            note: t(data.note),
+          })}
         </p>
       </Card>
 
@@ -397,17 +420,20 @@ function MembersContent({ data }: { data: MembersPayload }) {
         action={<Badge tone={data.csvPreview.summary.errors > 0 ? "warning" : "success"}>{data.csvPreview.fileName}</Badge>}
       >
         <div className={styles.cardIntro}>
-          {data.csvPreview.summary.valid} valid · {data.csvPreview.summary.warnings} warning ·{" "}
-          {data.csvPreview.summary.errors} error
+          {t("{valid} valid · {warnings} warning · {errors} error", {
+            valid: data.csvPreview.summary.valid,
+            warnings: data.csvPreview.summary.warnings,
+            errors: data.csvPreview.summary.errors,
+          })}
         </div>
         <ScrollableRegion label="Import preview, scrollable" className={styles.tableWrap}>
           <table className={styles.table}>
-            <caption>Preview of the first {data.csvPreview.rows.length} rows</caption>
+            <caption>{t("Preview of the first {count} rows", { count: data.csvPreview.rows.length })}</caption>
             <thead>
               <tr>
                 {data.csvPreview.columns.map((column) => (
                   <th key={column} scope="col">
-                    {column}
+                    {t(column)}
                   </th>
                 ))}
               </tr>
@@ -428,7 +454,12 @@ function MembersContent({ data }: { data: MembersPayload }) {
         <ul className={styles.bulletList} aria-label={t("Import issues")}>
           {data.csvPreview.issues.map((issue) => (
             <li key={`${issue.row}-${issue.field}`}>
-              Row {issue.row}, {issue.field}: {issue.message} ({issue.severity})
+              {t("Row {row}, {field}: {message} ({severity})", {
+                row: issue.row,
+                field: t(issue.field),
+                message: t(issue.message),
+                severity: t(issue.severity),
+              })}
             </li>
           ))}
         </ul>
@@ -439,7 +470,7 @@ function MembersContent({ data }: { data: MembersPayload }) {
             loading={importing}
             onClick={() => void runImport()}
           >
-            Import {data.csvPreview.summary.valid} valid rows
+            {t("Import {count} valid rows", { count: data.csvPreview.summary.valid })}
           </Button>
           <Button
             variant="secondary"
@@ -455,9 +486,10 @@ function MembersContent({ data }: { data: MembersPayload }) {
       </Card>
 
       <Alert tone="info" title="No cross-tenant data">
-        A person may belong to several workspaces. This list shows only the membership for{" "}
-        {data.scope.tenantName}; other organizations never appear, and removing a membership does not delete the
-        person&apos;s global account.
+        {t(
+          "A person may belong to several workspaces. This list shows only the membership for {tenant}; other organizations never appear, and removing a membership does not delete the person's global account.",
+          { tenant: data.scope.tenantName },
+        )}
       </Alert>
 
       <ConfirmDialog
@@ -471,7 +503,11 @@ function MembersContent({ data }: { data: MembersPayload }) {
         {invite ? (
           <div className={styles.dialogForm}>
             <p className={styles.dialogNote}>
-              Invitations require email verification. No email is sent and no membership is created in this demo.
+              {isDemo
+                ? t("Invitations require email verification. No email is sent and no membership is created in this demo.")
+                : t(
+                    "The invitation is created by the API and must be accepted by the invited address. Email delivery is not connected, so the API returns the invitation token to the caller.",
+                  )}
             </p>
             <Field label="Email address" htmlFor="invite-email" required error={inviteError("email")}>
               <Input
@@ -496,10 +532,15 @@ function MembersContent({ data }: { data: MembersPayload }) {
                   ))}
                 </Select>
               </Field>
-              <Field label="Branch scope" htmlFor="invite-branch">
+              <Field
+                label="Branch scope"
+                htmlFor="invite-branch"
+                hint={isDemo ? undefined : "The invitation API stores no branch scope, so this selection is not sent."}
+              >
                 <Select
                   id="invite-branch"
                   value={invite.branchId}
+                  disabled={!isDemo}
                   onChange={(event) => setInvite({ ...invite, branchId: event.target.value })}
                 >
                   {data.inviteAllBranches ? <option value="all">All permitted branches</option> : null}
@@ -511,16 +552,23 @@ function MembersContent({ data }: { data: MembersPayload }) {
                 </Select>
               </Field>
             </div>
-            <Field label="Note to the recipient" htmlFor="invite-message" hint="Optional. Never include passwords or payment details.">
+            <Field
+              label="Note to the recipient"
+              htmlFor="invite-message"
+              hint={isDemo
+                ? "Optional. Never include passwords or payment details."
+                : "The invitation API accepts no note, so this text is not sent."}
+            >
               <Textarea
                 id="invite-message"
                 value={invite.message}
+                disabled={!isDemo}
                 onChange={(event) => setInvite({ ...invite, message: event.target.value })}
                 rows={3}
               />
             </Field>
             <p className={styles.dialogNote}>
-              {data.inviteRoles.find((option) => option.value === invite.role)?.note ?? ""}
+              {t(data.inviteRoles.find((option) => option.value === invite.role)?.note ?? "")}
             </p>
           </div>
         ) : null}
@@ -541,10 +589,10 @@ function MembersContent({ data }: { data: MembersPayload }) {
             <p className={styles.dialogNote}>
               <Badge tone={STATUS_TONE[selectedMember.status]}>{t(STATUS_LABEL[selectedMember.status])}</Badge>
             </p>
-            <p className={styles.dialogNote}>{t("Roles")}: {selectedMember.roleLabels.join(", ")}</p>
-            <p className={styles.dialogNote}>{t("Branches")}: {selectedMember.branchLabels.join(", ")}</p>
+            <p className={styles.dialogNote}>{t("Roles")}: {selectedMember.roleLabels.map((label) => t(label)).join(", ")}</p>
+            <p className={styles.dialogNote}>{t("Branches")}: {selectedMember.branchLabels.map((label) => t(label)).join(", ")}</p>
             <p className={styles.dialogNote}>{t("Last active")}: {selectedMember.lastActiveAt}</p>
-            {selectedMember.note ? <p className={styles.dialogNote}>{selectedMember.note}</p> : null}
+            {selectedMember.note ? <p className={styles.dialogNote}>{t(selectedMember.note)}</p> : null}
             <div className={styles.rowActions}>
               <Button
                 size="sm"
@@ -578,8 +626,8 @@ function MembersContent({ data }: { data: MembersPayload }) {
         {toSuspend ? (
           <div className={styles.dialogForm}>
             <p>
-              <strong>{toSuspend.name}</strong> ({toSuspend.email}) loses sign-in and enrollment in this workspace.
-              Assessment and attendance history stays auditable.
+              <strong>{toSuspend.name}</strong> ({toSuspend.email}){" "}
+              {t("loses sign-in and enrollment in this workspace. Assessment and attendance history stays auditable.")}
             </p>
             <Field label="Reason" htmlFor="suspend-reason" hint="Recorded with the audit entry in production.">
               <Input
@@ -590,7 +638,7 @@ function MembersContent({ data }: { data: MembersPayload }) {
               />
             </Field>
             <p className={styles.dialogNote}>
-              This demo records the intent only. No account, session or enrollment is changed server-side.
+              {t("This demo records the intent only. No account, session or enrollment is changed server-side.")}
             </p>
           </div>
         ) : null}

@@ -7,6 +7,7 @@ import { moduleDependency, moduleLabel } from "@/lib/platform";
 import { Badge, Button } from "@/components/ui/controls";
 import { Card, DefinitionList, PageHeader } from "@/components/ui/layout";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
+import { useT } from "@/lib/i18n/provider";
 import { AccessNotice } from "./shared";
 import styles from "./platform.module.css";
 
@@ -20,6 +21,7 @@ export function PlatformModulesScreen() {
 }
 
 function ModulesContent({ data }: { data: PlatformModulesPayload }) {
+  const t = useT();
   const initial =
     data.modules.find((module) => module.status === "available")?.key ?? data.modules[0]?.key ?? "";
   const [selected, setSelected] = useState(initial);
@@ -35,9 +37,9 @@ function ModulesContent({ data }: { data: PlatformModulesPayload }) {
         description="First-party modules and dependencies. Activation requires a server entitlement check and dependency closure."
         meta={
           <>
-            <Badge tone="success">{data.summary.enabled} enabled</Badge>
-            <Badge tone="info">{data.summary.available} available</Badge>
-            <Badge tone="neutral">{data.summary.locked} locked</Badge>
+            <Badge tone="success">{t("{count} enabled", { count: data.summary.enabled })}</Badge>
+            <Badge tone="info">{t("{count} available", { count: data.summary.available })}</Badge>
+            <Badge tone="neutral">{t("{count} locked", { count: data.summary.locked })}</Badge>
           </>
         }
       />
@@ -55,15 +57,16 @@ function ModulesContent({ data }: { data: PlatformModulesPayload }) {
               >
                 {item.statusLabel}
               </Badge>
-              <Badge tone="neutral">{item.tenantsUsing} tenants</Badge>
+              <Badge tone="neutral">{t("{count} tenants", { count: item.tenantsUsing })}</Badge>
             </div>
-            <p className={styles.muted}>{item.description}</p>
+            <p className={styles.muted}>{t(item.description)}</p>
             <p className={styles.muted}>
-              Depends on:{" "}
-              {item.dependencies.length ? item.dependencies.map(moduleLabel).join(", ") : "None"}
+              {t("Depends on")}:{" "}
+              {item.dependencies.length ? item.dependencies.map((key) => t(moduleLabel(key))).join(", ") : t("None")}
             </p>
             <p className={styles.muted}>
-              Dependents: {item.dependents.length ? item.dependents.map(moduleLabel).join(", ") : "None"}
+              {t("Dependents")}:{" "}
+              {item.dependents.length ? item.dependents.map((key) => t(moduleLabel(key))).join(", ") : t("None")}
             </p>
             <Button
               size="sm"
@@ -79,7 +82,7 @@ function ModulesContent({ data }: { data: PlatformModulesPayload }) {
 
       {selectedModule && dependency ? (
         <Card
-          title={`Activation impact · ${selectedModule.name}`}
+          title={t("Activation impact · {name}", { name: t(selectedModule.name) })}
           description="Computed dependency closure. Enabling a module never rewrites history or widens a role grant."
           action={<Badge tone={selectedModule.status === "enabled" ? "success" : selectedModule.status === "locked" ? "neutral" : "info"}>{selectedModule.statusLabel}</Badge>}
         >
@@ -89,36 +92,36 @@ function ModulesContent({ data }: { data: PlatformModulesPayload }) {
                 {
                   label: "Dependency closure",
                   value: dependency.closure.length
-                    ? dependency.closure.map(moduleLabel).join(" + ")
+                    ? dependency.closure.map((key) => t(moduleLabel(key))).join(" + ")
                     : "No dependencies",
                 },
                 {
                   label: "Missing dependencies",
-                  value: dependency.missing.length ? dependency.missing.map(moduleLabel).join(", ") : "None",
+                  value: dependency.missing.length ? dependency.missing.map((key) => t(moduleLabel(key))).join(", ") : "None",
                 },
                 {
                   label: "Enabled today",
                   value: selectedModule.dependencies.length
                     ? selectedModule.dependencies
-                        .map((key) => `${moduleLabel(key)} (${enabledKeys.includes(key) ? "enabled" : "not enabled"})`)
+                        .map((key) => `${t(moduleLabel(key))} (${enabledKeys.includes(key) ? t("enabled") : t("not enabled")})`)
                         .join(" · ")
                     : "Core module",
                 },
                 {
                   label: "Would block if disabled",
                   value: dependency.dependentsClosure.length
-                    ? dependency.dependentsClosure.map(moduleLabel).join(", ")
+                    ? dependency.dependentsClosure.map((key) => t(moduleLabel(key))).join(", ")
                     : "No dependent module",
                 },
                 { label: "Tenants using it", value: `${selectedModule.tenantsUsing}` },
               ]}
             />
             <div>
-              <p className={styles.filterLabel}>Activation impact</p>
-              <ul className={styles.grantList} aria-label="Activation impact">
+              <p className={styles.filterLabel}>{t("Activation impact")}</p>
+              <ul className={styles.grantList} aria-label={t("Activation impact")}>
                 {selectedModule.activationImpact.map((impact) => (
                   <li key={impact} className={styles.grantRow}>
-                    <p className={styles.muted}>{impact}</p>
+                    <p className={styles.muted}>{t(impact)}</p>
                   </li>
                 ))}
               </ul>
@@ -127,8 +130,8 @@ function ModulesContent({ data }: { data: PlatformModulesPayload }) {
                   {data.activation.confirmLabel}
                 </Button>
               </div>
-              <p className={styles.muted}>{data.activation.policy}</p>
-              <p className={styles.muted}>{data.activation.disabledReason}</p>
+              <p className={styles.muted}>{t(data.activation.policy)}</p>
+              <p className={styles.muted}>{t(data.activation.disabledReason)}</p>
             </div>
           </div>
         </Card>
@@ -136,7 +139,7 @@ function ModulesContent({ data }: { data: PlatformModulesPayload }) {
         <Alert tone="info">No module is available in the catalog.</Alert>
       )}
 
-      <Card title="Tenant usage" description="Synthetic module usage per tenant. Counts are metadata, not content.">
+      <Card title="Tenant usage" description="Module usage per tenant. Counts are metadata, not content.">
         <ul className={styles.grantList}>
           {data.tenantUsage.map((tenant) => (
             <li key={tenant.tenantId} className={styles.grantRow}>
@@ -144,11 +147,11 @@ function ModulesContent({ data }: { data: PlatformModulesPayload }) {
                 <p className={styles.grantTitle}>{tenant.tenantName}</p>
                 <p className={styles.muted}>
                   {tenant.moduleKeys.length
-                    ? tenant.moduleKeys.map(moduleLabel).join(", ")
-                    : "No modules assigned"}
+                    ? tenant.moduleKeys.map((key) => t(moduleLabel(key))).join(", ")
+                    : t("No modules assigned")}
                 </p>
               </div>
-              <Badge tone="neutral">{tenant.moduleKeys.length} modules</Badge>
+              <Badge tone="neutral">{t("{count} modules", { count: tenant.moduleKeys.length })}</Badge>
             </li>
           ))}
         </ul>

@@ -62,7 +62,7 @@ function CommandPaletteDialog({
   collapsed,
   onToggleCollapsed,
 }: CommandPaletteProps) {
-  const { session, activeMembership, switchTenant, switchBranch, switchMode } = useApp();
+  const { session, activeMembership, switchTenant, switchBranch, switchMode, isDemo } = useApp();
   const { locale, setLocale, t } = useI18n();
   const pathname = usePathname();
   const router = useRouter();
@@ -88,8 +88,9 @@ function CommandPaletteDialog({
         pathname,
         locale,
         collapsed,
+        isDemo,
       }),
-    [session, activeMembership, variant, pathname, locale, collapsed],
+    [session, activeMembership, variant, pathname, locale, collapsed, isDemo],
   );
 
   const { rows, sections } = useMemo(() => {

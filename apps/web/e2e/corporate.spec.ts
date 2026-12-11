@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const SHOTS = "../../docs/frontend/evidence/FE11/screenshots";
+const SHOTS = "../docs/frontend/evidence/FE11/screenshots";
 
 async function asIdentity(page: Page, path: string, label: string) {
   await page.goto(path);

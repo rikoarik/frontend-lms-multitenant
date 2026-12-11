@@ -9,6 +9,7 @@ import { Card, DataTable, DefinitionList, PageHeader } from "@/components/ui/lay
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Field, Input, SearchInput, Select } from "@/components/ui/forms";
+import { useT } from "@/lib/i18n/provider";
 import { AccessNotice, SupportAccessPanel, SupportBanner, usePlatformScreen } from "./shared";
 import styles from "./platform.module.css";
 
@@ -24,6 +25,7 @@ export function PlatformTenantsScreen() {
 }
 
 function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload: () => void }) {
+  const t = useT();
   const ports = usePorts();
   const router = useRouter();
   const pathname = usePathname();
@@ -36,21 +38,36 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<PlatformChangeResult | null>(null);
 
-  const visible = data.tenants.filter((item) => {
-    if (lifecycle !== "all" && item.lifecycle !== lifecycle) return false;
-    if (preset !== "all" && item.preset !== preset) return false;
-    if (query.trim()) {
-      const haystack = `${item.name} ${item.slug} ${item.ownerName}`.toLowerCase();
-      if (!haystack.includes(query.trim().toLowerCase())) return false;
-    }
-    return true;
-  });
+  // The live endpoint returns only id/name/slug, so no PlatformTenantVM can be
+  // built. In that case the server rows are rendered as-is instead of being
+  // filtered away by an empty list.
+  const hasTenantVms = data.tenants.length > 0;
+  const visible = hasTenantVms
+    ? data.tenants.filter((item) => {
+        if (lifecycle !== "all" && item.lifecycle !== lifecycle) return false;
+        if (preset !== "all" && item.preset !== preset) return false;
+        if (query.trim()) {
+          const haystack = `${item.name} ${item.slug} ${item.ownerName}`.toLowerCase();
+          if (!haystack.includes(query.trim().toLowerCase())) return false;
+        }
+        return true;
+      })
+    : [];
   const visibleIds = new Set(visible.map((item) => item.id));
-  const table = {
-    ...data.table,
-    rows: data.table.rows.filter((row) => visibleIds.has(row.id)),
-    total: visible.length,
-  };
+  const needle = query.trim().toLowerCase();
+  const table = hasTenantVms
+    ? {
+        ...data.table,
+        rows: data.table.rows.filter((row) => visibleIds.has(row.id)),
+        total: visible.length,
+      }
+    : {
+        ...data.table,
+        rows: data.table.rows.filter(
+          (row) => !needle || Object.values(row.cells).some((cell) => cell.text.toLowerCase().includes(needle)),
+        ),
+        total: data.table.rows.length,
+      };
 
   const openDetail = (slug: string) => {
     router.replace(`${pathname}?tenant=${slug}`, { scroll: false });
@@ -89,7 +106,7 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
         meta={
           <>
             <Badge tone="neutral">{data.access.roleLabel}</Badge>
-            <span>{data.tenants.length} tenants · as of {data.asOf}</span>
+            <span>{t("{count} tenants · as of {asOf}", { count: data.tenants.length, asOf: data.asOf })}</span>
           </>
         }
       />
@@ -97,7 +114,7 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
       {data.access.role === "platform_admin" ? (
         <SupportBanner grant={data.supportAccess.current} reload={reload} />
       ) : null}
-      {result ? (
+      {result && (result.status !== "validation_error" || action === null) ? (
         <Alert
           tone={
             result.status === "validation_error" || result.status === "blocked"
@@ -120,7 +137,7 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
         <div className={styles.filterRowFlush}>
           <div className={styles.filterField}>
             <label className={styles.filterLabel} htmlFor="tenant-lifecycle">
-              Lifecycle
+              {t("Lifecycle")}
             </label>
             <Select id="tenant-lifecycle" value={lifecycle} onChange={(event) => setLifecycle(event.target.value)}>
               {data.filters.lifecycles.map((option) => (
@@ -132,7 +149,7 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
           </div>
           <div className={styles.filterField}>
             <label className={styles.filterLabel} htmlFor="tenant-preset">
-              Preset
+              {t("Preset")}
             </label>
             <Select id="tenant-preset" value={preset} onChange={(event) => setPreset(event.target.value)}>
               {data.filters.presets.map((option) => (
@@ -144,7 +161,7 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
           </div>
           <div className={styles.filterField}>
             <label className={styles.filterLabel} htmlFor="tenant-search">
-              Search
+              {t("Search")}
             </label>
             <SearchInput
               id="tenant-search"
@@ -165,7 +182,7 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
         <div className={styles.filterRow}>
           <div className={styles.filterField}>
             <label className={styles.filterLabel} htmlFor="tenant-detail">
-              Inspect tenant
+              {t("Inspect tenant")}
             </label>
             <Select
               id="tenant-detail"
@@ -191,23 +208,23 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
                     value: <Badge tone={data.detail.tenant.lifecycle === "active" ? "success" : data.detail.tenant.lifecycle === "past_due" ? "warning" : "neutral"}>{data.detail.tenant.lifecycleLabel}</Badge>,
                   },
                   { label: "Plan version", value: `${data.detail.plan.name} ${data.detail.plan.version}` },
-                  { label: "Plan limits", value: data.detail.plan.limits.join(" · ") },
+                  { label: "Plan limits", value: data.detail.plan.limits.map((item) => t(item)).join(" · ") },
                   {
                     label: "Owner email",
                     value: data.detail.ownerEmailVisible
                       ? data.detail.ownerEmail
-                      : "Masked — active support grant required",
+                      : "Masked: active support grant required",
                   },
                   ...data.detail.usage.map((item) => ({ label: item.label, value: item.value })),
                 ]}
               />
-              <p className={styles.muted}>{data.detail.authorizationNote}</p>
+              <p className={styles.muted}>{t(data.detail.authorizationNote)}</p>
               <div className={styles.actions}>
                 <Button
                   variant="danger"
                   size="sm"
                   disabledReason={data.lifecycle.suspendDisabledReason}
-                  onClick={() => setAction({ kind: "suspend", tenant: data.detail!.tenant })}
+                  onClick={() => { setResult(null); setReason(""); setConfirmation(""); setAction({ kind: "suspend", tenant: data.detail!.tenant }); }}
                 >
                   Suspend tenant
                 </Button>
@@ -215,34 +232,34 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
                   variant="secondary"
                   size="sm"
                   disabledReason={data.lifecycle.resumeDisabledReason}
-                  onClick={() => setAction({ kind: "resume", tenant: data.detail!.tenant })}
+                  onClick={() => { setResult(null); setReason(""); setConfirmation(""); setAction({ kind: "resume", tenant: data.detail!.tenant }); }}
                 >
                   Resume tenant
                 </Button>
               </div>
             </div>
             <div>
-              <p className={styles.filterLabel}>Permitted areas</p>
+              <p className={styles.filterLabel}>{t("Permitted areas")}</p>
               <ul className={styles.grantList}>
                 {data.detail.permittedAreas.map((area) => (
                   <li key={area.label} className={styles.grantRow}>
                     <div className={styles.grantBody}>
                       <p className={styles.grantTitle}>
-                        {area.label}{" "}
+                        {t(area.label)}{" "}
                         <Badge tone={area.available ? "success" : "neutral"}>
                           {area.available ? "Available" : "Restricted"}
                         </Badge>
                       </p>
-                      <p className={styles.muted}>{area.detail}</p>
+                      <p className={styles.muted}>{t(area.detail)}</p>
                     </div>
                   </li>
                 ))}
               </ul>
-              <p className={styles.muted}>{data.lifecycle.reauthNote}</p>
+              <p className={styles.muted}>{t(data.lifecycle.reauthNote)}</p>
             </div>
           </div>
         ) : (
-          <p className={styles.muted}>Select a tenant to inspect its authorized metadata.</p>
+          <p className={styles.muted}>{t("Select a tenant to inspect its authorized metadata.")}</p>
         )}
       </Card>
 
@@ -267,7 +284,11 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
 
       <ConfirmDialog
         open={action !== null}
-        title={action?.kind === "suspend" ? `Suspend ${action.tenant.name}?` : `Resume ${action?.tenant.name}?`}
+        title={
+          action?.kind === "suspend"
+            ? t("Suspend {name}?", { name: action.tenant.name })
+            : t("Resume {name}?", { name: action?.tenant.name ?? "" })
+        }
         confirmLabel={action?.kind === "suspend" ? "Suspend (requires re-auth)" : "Resume (requires re-auth)"}
         destructive
         pending={pending}
@@ -276,16 +297,23 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
       >
         {action ? (
           <div className={styles.stack}>
+            {result && result.status === "validation_error" ? (
+              <Alert tone="danger" title="Check required details">
+                {result.message}
+              </Alert>
+            ) : null}
             <Alert tone="warning" title="Consequences">
               <ul>
                 {(action.kind === "suspend" ? data.lifecycle.suspendConsequences : data.lifecycle.resumeConsequences).map(
                   (item) => (
-                    <li key={item}>{item}</li>
+                    <li key={item}>{t(item)}</li>
                   ),
                 )}
               </ul>
             </Alert>
-            <p className={styles.muted}>Requirements: {data.lifecycle.suspendRequirements.join(" · ")}</p>
+            <p className={styles.muted}>
+              {t("Requirements")}: {data.lifecycle.suspendRequirements.map((item) => t(item)).join(" · ")}
+            </p>
             <Field label="Reason" htmlFor="lifecycle-reason" required hint="At least 8 characters; recorded in the platform audit.">
               <Input id="lifecycle-reason" value={reason} onChange={(event) => setReason(event.target.value)} />
             </Field>
@@ -298,7 +326,7 @@ function TenantsContent({ data, reload }: { data: PlatformTenantsPayload; reload
                 />
               </Field>
             ) : null}
-            <p className={styles.muted}>{data.lifecycle.reauthNote}</p>
+            <p className={styles.muted}>{t(data.lifecycle.reauthNote)}</p>
           </div>
         ) : null}
       </ConfirmDialog>

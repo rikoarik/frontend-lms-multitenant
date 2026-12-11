@@ -1572,7 +1572,7 @@ export function buildOverview(ctx: PlatformContext): PlatformOverviewPayload {
     },
     {
       id: "alert_trial",
-      title: "Cendekia University trial ends 2026-12-11",
+      title: "Cendekia University trial ending soon",
       meta: "Assisted onboarding case SUP-1042 is open · 8 days remaining",
       due: "2026-12-11",
       tone: "warning",
@@ -1601,12 +1601,15 @@ export function buildOverview(ctx: PlatformContext): PlatformOverviewPayload {
     access: contextAccess(ctx),
     asOf: PLATFORM_NOW_LABEL,
     metrics: [
-      metric(
-        "overview_tenants",
-        "Active tenants",
-        String(activeTenants),
-        "Tenant records not suspended or archived. Past due is included until restricted.",
-      ),
+      {
+        ...metric(
+          "overview_tenants",
+          "Active tenants",
+          String(activeTenants),
+          "Tenant records not suspended or archived. Past due is included until restricted.",
+        ),
+        delta: "3 active · 1 trial · 1 past due",
+      },
       metric(
         "overview_trials",
         "Trials expiring in 14 days",
@@ -2056,7 +2059,7 @@ export function buildWhiteLabel(ctx: PlatformContext): PlatformWhiteLabelPayload
     disclaimer: {
       title: "Store approval is not promised",
       body:
-        "A successful build is not store approval. Apple and Google review the listing independently and can reject it for reasons outside Dexotic's control.",
+        "A successful build is not store approval. Apple and Google review the listing independently and can reject it for reasons outside DexSkill's control.",
       points: [
         "A build can be queued, built and submitted while store review is still pending.",
         "A rejected listing needs a corrected request; it is never retried silently.",

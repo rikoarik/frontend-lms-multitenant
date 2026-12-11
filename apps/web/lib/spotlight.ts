@@ -112,6 +112,7 @@ export interface BuildSpotlightInput {
   pathname: string;
   locale: Locale;
   collapsed: boolean;
+  isDemo?: boolean;
 }
 
 export function buildSpotlightItems({
@@ -121,6 +122,7 @@ export function buildSpotlightItems({
   pathname,
   locale,
   collapsed,
+  isDemo,
 }: BuildSpotlightInput): SpotlightItem[] {
   const items: SpotlightItem[] = [];
   const seenHrefs = new Set<string>();
@@ -133,7 +135,7 @@ export function buildSpotlightItems({
     ];
 
     for (const mode of orderedModes) {
-      const groups = tenantNavigation(activeMembership, slug, mode);
+      const groups = tenantNavigation(activeMembership, slug, mode, isDemo);
       const isActiveMode = mode === session.mode;
       for (const navGroup of groups) {
         for (const navItem of navGroup.items) {

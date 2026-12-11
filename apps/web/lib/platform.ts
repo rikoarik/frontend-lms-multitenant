@@ -189,6 +189,7 @@ export function buildPlanDiff(from: PlanVersionVM, to: PlanVersionVM): PlanDiffV
     const before = from.limits.find((limit) => limit.key === key);
     const after = to.limits.find((limit) => limit.key === key);
     if (!before || !after || before.value === after.value) return [];
+    if (before.value === null || after.value === null) return [];
     return [
       {
         key,

@@ -47,6 +47,12 @@
   align-items: start;
 }
 
+.twoCol > *,
+.grid2 > *,
+.grid3 > * {
+  min-width: 0;
+}
+
 .grid2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -65,6 +71,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  min-width: 0;
 }
 
 .tight {
@@ -93,6 +100,10 @@
   font-size: var(--text-meta-size);
   line-height: var(--text-meta-line);
   margin: 0;
+}
+
+.announcementPreview {
+  overflow-wrap: anywhere;
 }
 
 .list {
@@ -153,6 +164,11 @@
   font-size: var(--text-meta-size);
   line-height: var(--text-meta-line);
   color: var(--color-text-secondary);
+}
+
+.lessonText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .selectable {
@@ -338,11 +354,16 @@
   color: var(--color-text-secondary);
 }
 
+@media (max-width: 1279px) {
+  .twoCol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 1100px) {
   .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .twoCol,
   .grid2,
   .grid3 {
     grid-template-columns: minmax(0, 1fr);

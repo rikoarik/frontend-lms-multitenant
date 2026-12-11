@@ -129,7 +129,9 @@
   font-weight: var(--weight-semibold);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .toneNeutral {
@@ -185,7 +187,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  flex-wrap: wrap;
   padding: var(--space-6) var(--space-6) 0;
 }
 
@@ -210,6 +213,7 @@
 
 .cardAction {
   flex: none;
+  white-space: nowrap;
 }
 
 .cardBody {
@@ -952,11 +956,19 @@
   line-height: var(--text-meta-line);
 }
 
-.errorText {
-  color: var(--color-danger);
+.errorText,
+.successText {
   font-size: var(--text-meta-size);
   line-height: var(--text-meta-line);
   font-weight: var(--weight-medium);
+}
+
+.errorText {
+  color: var(--color-danger);
+}
+
+.successText {
+  color: var(--color-success);
 }
 
 .input,

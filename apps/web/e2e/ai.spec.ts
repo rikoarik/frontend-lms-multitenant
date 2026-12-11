@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const SHOTS = "../../docs/frontend/evidence/FE07/screenshots";
+const SHOTS = "../docs/frontend/evidence/FE07/screenshots";
 
 async function asLearner(page: Page) {
   await page.goto("/t/nusantara/learn");

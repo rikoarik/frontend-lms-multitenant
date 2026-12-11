@@ -11,10 +11,12 @@ export function PublicShell({
   children,
   fullBleed = false,
   hideSectionLinks = false,
+  withSupportFab = false,
 }: {
   children: ReactNode;
   fullBleed?: boolean;
   hideSectionLinks?: boolean;
+  withSupportFab?: boolean;
 }) {
   const t = useT();
   return (
@@ -23,27 +25,43 @@ export function PublicShell({
       <main id="main-content" className={fullBleed ? styles.publicMainBleed : styles.publicMain} tabIndex={-1}>
         {children}
       </main>
-      <footer className={styles.publicFooter}>
+      <footer
+        className={
+          withSupportFab
+            ? `${styles.publicFooter} ${styles.publicFooterWithFab}`
+            : styles.publicFooter
+        }
+      >
         <div className={styles.publicFooterInner}>
-          {fullBleed ? (
-            <div className={styles.publicFooterMonument} aria-hidden="true">
-              Dexotic
-            </div>
-          ) : null}
-          <div className={styles.publicFooterBar}>
+          <div className={styles.publicFooterColumns}>
             <div className={styles.publicFooterMeta}>
-              <span className={styles.publicFooterBrand}>{t("Dexotic Universal LMS · Working title")}</span>
+              <span className={styles.publicFooterBrand}>{t("DexSkill · Universal LMS")}</span>
               <span>
-                {t("Synthetic frontend demonstration. No production service, payment or identity provider is connected.")}
+                {t("One multi-tenant learning platform across six institutional sectors.")}
               </span>
             </div>
-            <nav className={styles.publicFooterLinks} aria-label={t("Footer navigation")}>
+            <nav className={styles.publicFooterGroup} aria-label={t("Product")}>
+              <p className={styles.publicFooterGroupTitle}>{t("Product")}</p>
+              <Link href="/#templates">{t("Sectors")}</Link>
+              <Link href="/#plans">{t("Plans")}</Link>
+              <Link href="/#faq">{t("FAQ")}</Link>
+            </nav>
+            <nav className={styles.publicFooterGroup} aria-label={t("Access")}>
+              <p className={styles.publicFooterGroupTitle}>{t("Access")}</p>
               <Link href="/onboarding/setup">{t("Setup wizard")}</Link>
-              <Link href="/auth/sign-in">{t("Demo sign in")}</Link>
-              <Link href="/status/access">{t("Access states")}</Link>
-              <Link href="/status/recovery">{t("System states")}</Link>
+              <Link href="/auth/sign-in">{t("Sign in")}</Link>
               <Link href="/account/workspaces">{t("Workspaces")}</Link>
             </nav>
+            <nav className={styles.publicFooterGroup} aria-label={t("Help and legal")}>
+              <p className={styles.publicFooterGroupTitle}>{t("Help and legal")}</p>
+              <Link href="/help">{t("Help")}</Link>
+              <Link href="/privacy">{t("Privacy")}</Link>
+              <Link href="/terms">{t("Terms")}</Link>
+            </nav>
+          </div>
+          <div className={styles.publicFooterBar}>
+            <span className={styles.publicFooterCopyright}>© 2026 Dexotic</span>
+            <span className={styles.publicFooterStatus}>{t("Private preview")}</span>
           </div>
         </div>
       </footer>
@@ -67,8 +85,8 @@ export function MinimalShell({
     <div className={styles.minimalShell}>
       <header className={styles.minimalTopbar}>
         <Link href="/" className={styles.publicBrand}>
-          <span className={styles.brandLogo}>DX</span>
-          <span className={styles.brandName}>{t(title ?? "Dexotic Universal LMS")}</span>
+          <span className={styles.brandLogo}>DS</span>
+          <span className={styles.brandName}>{t(title ?? "DexSkill")}</span>
         </Link>
         <div className={styles.authTopbarMeta}>
           <LanguageSwitcher />

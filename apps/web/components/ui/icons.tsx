@@ -68,6 +68,7 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   building: Buildings,
   calendar: CalendarBlank,
   chart: ChartBar,
+  chat: ChatCenteredText,
   check: Check,
   "chevron-down": CaretDown,
   "chevron-right": CaretRight,

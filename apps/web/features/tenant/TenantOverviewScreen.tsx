@@ -6,8 +6,9 @@ import { Card, DataTable, MetricCard, PageHeader } from "@/components/ui/layout"
 import { Chart, Checklist } from "@/components/ui/feedback";
 import { Icon } from "@/components/ui/icons";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
-import { useScreenData } from "@/lib/api/context";
+import { useApp, useScreenData } from "@/lib/api/context";
 import { useT } from "@/lib/i18n/provider";
+import { TERMS } from "@/lib/navigation";
 import type { TenantOverviewPayload } from "@/lib/api/types";
 import { NoticeList, QueueList, ScopeNotice } from "./shared";
 import styles from "./tenant.module.css";
@@ -23,7 +24,18 @@ export function TenantOverviewScreen() {
 
 function OverviewContent({ data }: { data: TenantOverviewPayload }) {
   const t = useT();
+  const { activeMembership } = useApp();
   const slug = data.scope.slug;
+  const preset = activeMembership?.preset;
+  const createLabel =
+    preset === "school"
+      ? "Create subject"
+      : preset === "corporate"
+        ? "Create training"
+        : preset && TERMS[preset]
+          ? `Create ${TERMS[preset].course.toLowerCase()}`
+          : "Create course";
+  const isPastDue = data.scope.lifecycle === "past_due";
   const [showCompleted, setShowCompleted] = useState(false);
   const completedCount = data.onboarding.items.filter((item) => item.state === "done").length;
   const remainingItems = data.onboarding.items.filter((item) => item.state !== "done");
@@ -33,12 +45,17 @@ function OverviewContent({ data }: { data: TenantOverviewPayload }) {
   return (
     <div className={styles.page}>
       <PageHeader
-        title={`${data.scope.tenantName} overview`}
-        description={`${data.scope.branchLabel} · ${data.period.label} (${data.period.from} → ${data.period.to})`}
+        title={t("{tenantName} overview", { tenantName: data.scope.tenantName })}
+        description={`${t(data.scope.branchLabel)} · ${t(data.period.label)} (${data.period.from} → ${data.period.to})`}
         actions={
           <>
-            <ButtonLink href={`/t/${slug}/learning/courses`} variant="primary" icon="plus">
-              {t("Create course")}
+            <ButtonLink
+              href={`/t/${slug}/learning/courses`}
+              variant="primary"
+              icon="plus"
+              disabledReason={isPastDue ? "Publishing new content is restricted while billing is past due." : undefined}
+            >
+              {t(createLabel)}
             </ButtonLink>
             <ButtonLink href={`/t/${slug}/settings/branding`} variant="secondary" icon="settings">
               {t("Workspace settings")}
@@ -58,7 +75,7 @@ function OverviewContent({ data }: { data: TenantOverviewPayload }) {
                 {data.notices.length} {t("workspace")} {data.notices.length === 1 ? t("notice") : t("notices")}
               </strong>
               <span className={styles.noticePreview}>
-                {data.notices.map((notice) => notice.title).join(" · ")}
+                {data.notices.map((notice) => t(notice.title)).join(" · ")}
               </span>
             </span>
             <Icon name="chevron-down" size={16} />

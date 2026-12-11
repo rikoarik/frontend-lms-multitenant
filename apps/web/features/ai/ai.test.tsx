@@ -1,5 +1,16 @@
+import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { AppProviders } from "@/lib/api/context";
+import { I18nProvider } from "@/lib/i18n/provider";
 import { createDemoRuntime } from "@/mocks/adapter";
+import { buildSession } from "@/mocks/fixtures";
+import {
+  AIAuthoringScreen,
+  AIReviewScreen,
+  AISettingsScreen,
+  AITutorScreen,
+} from "./screens";
 
 const runtime = () => createDemoRuntime();
 
@@ -181,5 +192,96 @@ describe("FE07 exam restriction is server-derived", () => {
     });
     const after = await ports.data.get("AI-01");
     expect(after.restriction).toBe("none");
+  });
+});
+
+describe("FE07 screens render with the shared UI", () => {
+  function mount(ui: ReactNode) {
+    return render(
+      <AppProviders runtime={createDemoRuntime()} initialSession={buildSession()}>
+        {ui}
+      </AppProviders>,
+    );
+  }
+
+  it("renders the tutor, authoring, review and settings screens", async () => {
+    mount(<AITutorScreen />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Contextual tutor" })).toBeInTheDocument();
+
+    mount(<AIAuthoringScreen />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Draft assistant" })).toBeInTheDocument();
+
+    mount(<AIReviewScreen />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Suggestion queue" })).toBeInTheDocument();
+
+    mount(<AISettingsScreen />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Tenant AI configuration" })).toBeInTheDocument();
+  });
+
+  it("keeps consent interactive in the explicit demo", async () => {
+    mount(<AISettingsScreen />);
+    const grant = await screen.findByRole("button", { name: "Grant consent" });
+    expect(grant).toBeEnabled();
+    fireEvent.click(grant);
+    expect(await screen.findByRole("button", { name: "Withdraw consent" })).toBeEnabled();
+  });
+
+  it("renders provider rows, quota and notes in Indonesian without leaking credentials", async () => {
+    render(
+      <I18nProvider initialLocale="id">
+        <AppProviders runtime={createDemoRuntime()} initialSession={buildSession()}>
+          <AISettingsScreen />
+        </AppProviders>
+      </I18nProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Konfigurasi AI tenant" })).toBeInTheDocument();
+    expect(screen.getByText("Persetujuan belum diberikan")).toBeInTheDocument();
+    expect(screen.getByText("Model teks utama")).toBeInTheDocument();
+    expect(screen.getByText("Terkonfigurasi")).toBeInTheDocument();
+    expect(screen.getByText("sk-… terkonfigurasi (nilai tidak pernah dikembalikan)")).toBeInTheDocument();
+    expect(screen.getByText("Penyedia embedding")).toBeInTheDocument();
+    expect(screen.getByText("Hilang")).toBeInTheDocument();
+    expect(screen.getByText("belum dikonfigurasi")).toBeInTheDocument();
+    expect(screen.getByText("7 dari 10 tersisa hari ini")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Kredensial penyedia tidak pernah ditampilkan. " +
+          "Hanya status terkonfigurasi/belum ada dan penanda tersamarkan yang ditampilkan.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Verifikasi penyedia membutuhkan kredensial aktif dan koneksi keluar. " +
+          "Demo ini tidak memiliki keduanya, jadi tidak ada rahasia yang dibaca atau ditampilkan.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Berikan persetujuan")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/sk-[a-z0-9]{8,}/i);
+  });
+});
+
+describe("FE07 live restriction is server-derived", () => {
+  it("restricts the tutor while the learner is in a live room and restores it on the way out", async () => {
+    const ports = await asLearner();
+    await ports.actions.updateAIConsent({ granted: true });
+    expect((await ports.data.get("AI-01")).restriction).toBe("none");
+
+    // Opening the room is the demo's server-side "learner is in a live session" signal.
+    await ports.data.get("LV-03", { id: "lv_algebra_01" });
+    const during = await ports.data.get("AI-01");
+    expect(during.restriction).toBe("live");
+    expect(during.restrictionReason).toMatch(/live session/i);
+    expect(during.composerDisabledReason).toMatch(/live session/i);
+
+    // Returning to the lobby clears the presence signal.
+    await ports.data.get("LV-02", { id: "lv_algebra_01" });
+    expect((await ports.data.get("AI-01")).restriction).toBe("none");
+  });
+
+  it("does not lock the tutor when staff preview a room", async () => {
+    const ports = await asInstructor();
+    await ports.data.get("LV-03", { id: "lv_algebra_01" });
+    expect((await ports.data.get("AI-01")).restriction).toBe("none");
   });
 });

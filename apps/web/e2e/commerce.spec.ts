@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const SHOTS = "../../docs/frontend/evidence/FE09/screenshots";
+const SHOTS = process.env.PW_COMMERCE_SCREENSHOTS ?? "../docs/frontend/evidence/FE09/screenshots";
 
 async function asBuyer(page: Page, path: string) {
   await page.goto("/t/nusantara/learn");

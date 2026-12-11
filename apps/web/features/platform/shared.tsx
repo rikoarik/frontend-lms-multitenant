@@ -16,6 +16,7 @@ import { Badge, Button, Progress } from "@/components/ui/controls";
 import { Card, DefinitionList } from "@/components/ui/layout";
 import { Field, Input, Select } from "@/components/ui/forms";
 import { usePorts, useScreenData } from "@/lib/api/context";
+import { useT } from "@/lib/i18n/provider";
 import styles from "./platform.module.css";
 
 /**
@@ -43,6 +44,7 @@ export function AccessNotice({ access }: { access: PlatformAccessVM }) {
 
 /** Persistent banner shown while a scoped support grant is active; exit is audited. */
 export function SupportBanner({ grant, reload }: { grant?: SupportGrantVM; reload: () => void }) {
+  const t = useT();
   const ports = usePorts();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -70,7 +72,10 @@ export function SupportBanner({ grant, reload }: { grant?: SupportGrantVM; reloa
   return (
     <Alert
       tone="warning"
-      title={`Support access active · ${grant.caseId} · ${grant.tenantName}`}
+      title={t("Support access active · {caseId} · {tenantName}", {
+        caseId: grant.caseId,
+        tenantName: grant.tenantName,
+      })}
       action={
         <Button variant="danger" size="sm" loading={pending} onClick={() => void exit()}>
           Exit support mode
@@ -78,32 +83,42 @@ export function SupportBanner({ grant, reload }: { grant?: SupportGrantVM; reloa
       }
     >
       <p>
-        {grant.scopeLabel} · expires {grant.expiresAt.slice(0, 16).replace("T", " ")} · requested by the case
-        assignee{grant.approvedBy ? ` · approved by ${grant.approvedBy}` : " · pending approval"}.
+        {grant.approvedBy
+          ? t("{scope} · expires {expires} · requested by the case assignee · approved by {approver}.", {
+              scope: t(grant.scopeLabel),
+              expires: grant.expiresAt.slice(0, 16).replace("T", " "),
+              approver: grant.approvedBy,
+            })
+          : t("{scope} · expires {expires} · requested by the case assignee · pending approval.", {
+              scope: t(grant.scopeLabel),
+              expires: grant.expiresAt.slice(0, 16).replace("T", " "),
+            })}
       </p>
       <p className={styles.muted}>
-        This banner stays visible for the whole session. Support access never grants impersonation, grading, payment
-        or content editing.
+        {t(
+          "This banner stays visible for the whole session. Support access never grants impersonation, grading, payment or content editing.",
+        )}
       </p>
-      {message ? <p className={styles.muted}>{message}</p> : null}
+      {message ? <p className={styles.muted}>{t(message)}</p> : null}
     </Alert>
   );
 }
 
 export function ServiceList({ services }: { services: PlatformServiceVM[] }) {
+  const t = useT();
   return (
     <ul className={styles.serviceList}>
       {services.map((service) => (
         <li key={service.id} className={styles.serviceRow}>
-          <span className={styles.serviceName}>{service.name}</span>
+          <span className={styles.serviceName}>{t(service.name)}</span>
           <Badge
             tone={service.status === "operational" ? "success" : service.status === "degraded" ? "warning" : "danger"}
           >
             {service.statusLabel}
           </Badge>
           <span className={styles.serviceMeta}>
-            Checked {service.checkedAt.slice(0, 16).replace("T", " ")}
-            {service.scopeNote ? ` · ${service.scopeNote}` : ""}
+            {t("Checked {at}", { at: service.checkedAt.slice(0, 16).replace("T", " ") })}
+            {service.scopeNote ? ` · ${t(service.scopeNote)}` : ""}
           </span>
         </li>
       ))}
@@ -112,11 +127,12 @@ export function ServiceList({ services }: { services: PlatformServiceVM[] }) {
 }
 
 export function GrantList({ grants }: { grants: SupportGrantVM[] }) {
+  const t = useT();
   if (grants.length === 0) {
-    return <p className={styles.muted}>No support grants recorded. Requests stay pending until approved.</p>;
+    return <p className={styles.muted}>{t("No support grants recorded. Requests stay pending until approved.")}</p>;
   }
   return (
-    <ul className={styles.grantList} aria-label="Support grants">
+    <ul className={styles.grantList} aria-label={t("Support grants")}>
       {grants.map((grant) => (
         <li key={grant.id} className={styles.grantRow}>
           <div className={styles.grantBody}>
@@ -127,11 +143,22 @@ export function GrantList({ grants }: { grants: SupportGrantVM[] }) {
               </Badge>
             </p>
             <p className={styles.muted}>
-              {grant.scopeLabel} · requested {grant.requestedAt.slice(0, 16).replace("T", " ")} · expires{" "}
-              {grant.expiresAt.slice(0, 16).replace("T", " ")}
-              {grant.approvedBy ? ` · approved by ${grant.approvedBy}` : ""}
+              {grant.approvedBy
+                ? t("{scope} · requested {requested} · expires {expires} · approved by {approver}", {
+                    scope: t(grant.scopeLabel),
+                    requested: grant.requestedAt.slice(0, 16).replace("T", " "),
+                    expires: grant.expiresAt.slice(0, 16).replace("T", " "),
+                    approver: grant.approvedBy,
+                  })
+                : t("{scope} · requested {requested} · expires {expires}", {
+                    scope: t(grant.scopeLabel),
+                    requested: grant.requestedAt.slice(0, 16).replace("T", " "),
+                    expires: grant.expiresAt.slice(0, 16).replace("T", " "),
+                  })}
             </p>
-            <p className={styles.muted}>Reason: {grant.reason}</p>
+            <p className={styles.muted}>
+              {t("Reason")}: {t(grant.reason)}
+            </p>
           </div>
         </li>
       ))}
@@ -154,6 +181,7 @@ export function SupportAccessPanel({
   selectedCase?: string;
   onSelectCase?: (caseId: string) => void;
 }) {
+  const t = useT();
   const ports = usePorts();
   const [internalCase, setInternalCase] = useState(panel.caseOptions[0]?.id ?? "");
   const caseId = selectedCase ?? internalCase;
@@ -213,8 +241,11 @@ export function SupportAccessPanel({
     >
       {panel.current ? (
         <Alert tone="warning" title="Support access is active">
-          {panel.current.caseId} · {panel.current.scopeLabel} until{" "}
-          {panel.current.expiresAt.slice(0, 16).replace("T", " ")}. The tenant can see this banner.
+          {t("{caseId} · {scope} until {expires}. The tenant can see this banner.", {
+            caseId: panel.current.caseId,
+            scope: t(panel.current.scopeLabel),
+            expires: panel.current.expiresAt.slice(0, 16).replace("T", " "),
+          })}
         </Alert>
       ) : null}
       <div className={styles.formGrid}>
@@ -307,17 +338,18 @@ export function SupportAccessPanel({
           {result.message}
         </Alert>
       ) : null}
-      <p className={styles.muted}>{panel.policy}</p>
+      <p className={styles.muted}>{t(panel.policy)}</p>
       <GrantList grants={panel.grants} />
     </Card>
   );
 }
 
 export function UsageBar({ label, used, limit, unit }: { label: string; used: number; limit: number; unit: string }) {
+  const t = useT();
   return (
     <div className={styles.usageRow}>
       <Progress
-        label={`${label} (${unit})`}
+        label={`${t(label)} (${t(unit)})`}
         value={used}
         max={Math.max(limit, 1)}
         valueLabel={`${used} / ${limit}`}
@@ -328,13 +360,14 @@ export function UsageBar({ label, used, limit, unit }: { label: string; used: nu
 }
 
 export function ConfigRowList({ rows }: { rows: PlatformConfigVM[] }) {
+  const t = useT();
   return (
     <ul className={styles.configList}>
       {rows.map((row) => (
         <li key={row.id} className={styles.configRow}>
           <div className={styles.configBody}>
             <p className={styles.configTitle}>
-              {row.label}{" "}
+              {t(row.label)}{" "}
               <Badge
                 tone={
                   row.state === "configured"
@@ -349,7 +382,7 @@ export function ConfigRowList({ rows }: { rows: PlatformConfigVM[] }) {
                 {row.stateLabel}
               </Badge>
             </p>
-            <p className={styles.muted}>{row.description}</p>
+            <p className={styles.muted}>{t(row.description)}</p>
             <DefinitionList
               items={[
                 { label: "Last verified", value: row.lastVerifiedLabel },
@@ -360,8 +393,8 @@ export function ConfigRowList({ rows }: { rows: PlatformConfigVM[] }) {
                         label: "Secret",
                         value:
                           row.secret.state === "configured"
-                            ? `Configured · ${row.secret.masked ?? "••••"}`
-                            : "Not configured",
+                            ? t("Configured · {masked}", { masked: row.secret.masked ?? "••••" })
+                            : t("Not configured"),
                       },
                     ]
                   : []),

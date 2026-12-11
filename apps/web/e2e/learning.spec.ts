@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const SHOTS = "../../docs/frontend/evidence/FE04/screenshots";
+const SHOTS = "../docs/frontend/evidence/FE04/screenshots";
 
 async function assertSingleH1(page: Page) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -69,7 +69,7 @@ test("LR-09 evaluation requires a reason to change a recorded grade", async ({ p
   await page.goto("/t/nusantara/learning/evaluation");
   await expect(page.getByRole("heading", { level: 1, name: "Evaluation" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Record a grade" })).toBeVisible();
-  await page.getByLabel("Score").fill("90");
+  await page.getByLabel("Awarded points").first().fill("1");
   await page.getByRole("button", { name: "Record grade" }).click();
   await expect(page.getByText(/reason of at least 8 characters/i)).toBeVisible();
   await page.getByLabel("Reason for changing a recorded grade").fill("Second review after moderation");

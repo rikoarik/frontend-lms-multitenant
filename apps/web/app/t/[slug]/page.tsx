@@ -5,12 +5,14 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useApp } from "@/lib/api/context";
 import { LoadingState } from "@/components/ui/states";
+import { useT } from "@/lib/i18n/provider";
 
 /**
  * Canonical tenant home `/t/:slug` resolves to the user's permitted workspace mode.
  * It never renders another tenant's data when the membership is absent.
  */
 export default function TenantHomePage() {
+  const t = useT();
   const { session, sessionStatus } = useApp();
   const params = useParams<{ slug?: string }>();
   const slug = typeof params.slug === "string" ? params.slug : "";
@@ -33,12 +35,12 @@ export default function TenantHomePage() {
 
   return (
     <div>
-      <h1 className="type-h1">No workspace access</h1>
+      <h1 className="type-h1">{t("No workspace access")}</h1>
       <p className="type-body" style={{ marginTop: "var(--space-3)", color: "var(--color-text-secondary)" }}>
-        Your account has no active membership for this workspace. For privacy, no workspace details are shown.
+        {t("Your account has no active membership for this workspace. For privacy, no workspace details are shown.")}
       </p>
       <p style={{ marginTop: "var(--space-4)" }}>
-        <Link href="/account/workspaces">Switch workspace</Link>
+        <Link href="/account/workspaces">{t("Switch workspace")}</Link>
       </p>
     </div>
   );

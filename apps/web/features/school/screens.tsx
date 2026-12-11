@@ -1,17 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useRef, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
 import { Badge, Button } from "@/components/ui/controls";
 import { Card, DataTable, DefinitionList, PageHeader } from "@/components/ui/layout";
-import { Field, Select, Textarea } from "@/components/ui/forms";
+import { Field, Input, Select, Textarea } from "@/components/ui/forms";
 import { Alert, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { usePorts, useScreenData } from "@/lib/api/context";
+import { actionErrorMessage } from "@/lib/api/action-error";
+import { useApp, usePorts, useScreenData } from "@/lib/api/context";
 import { useT } from "@/lib/i18n/provider";
 import type {
   GuardianPortalPayload,
   HeAcademicPayload,
   HeGradesPayload,
-  HeOfferingsPayload,
   LearningMutationResult,
   SchoolAcademicPayload,
   SchoolAttendancePayload,
@@ -49,6 +50,7 @@ function ScopeNotice({ scope }: { scope: SchoolAcademicPayload["scope"] }) {
 }
 
 function ResultAlert({ result }: { result: LearningMutationResult | null }) {
+  const t = useT();
   if (!result) return null;
   const tone =
     result.status === "validation_error" || result.status === "blocked"
@@ -58,7 +60,7 @@ function ResultAlert({ result }: { result: LearningMutationResult | null }) {
         : "success";
   return (
     <Alert tone={tone} title={result.status.replaceAll("_", " ")}>
-      {result.message}
+      {t(result.message)}
     </Alert>
   );
 }
@@ -89,11 +91,12 @@ function Shell({
 export function SchoolAcademicScreen() {
   const { data, status, error, reload } = useScreenData("SC-01");
   if (status === "loading") return <LoadingState label="Loading academic year" />;
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
+  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   return <SchoolAcademicContent data={data} />;
 }
 
 function SchoolAcademicContent({ data }: { data: SchoolAcademicPayload }) {
+  const t = useT();
   const [termId, setTermId] = useState(data.terms[0]?.id ?? "");
   const [classId, setClassId] = useState(data.classes[0]?.id ?? "");
   return (
@@ -104,7 +107,7 @@ function SchoolAcademicContent({ data }: { data: SchoolAcademicPayload }) {
             <Select id="sc-term" value={termId} onChange={(event) => setTermId(event.target.value)}>
               {data.terms.map((term) => (
                 <option key={term.id} value={term.id}>
-                  {term.name} · {term.stateLabel}
+                  {`${t(term.name)} · ${t(term.stateLabel)}`}
                 </option>
               ))}
             </Select>
@@ -131,9 +134,14 @@ function SchoolAcademicContent({ data }: { data: SchoolAcademicPayload }) {
                 <div className={styles.listBody}>
                   <span className={styles.listTitle}>{entry.name}</span>
                   <span className={styles.listMeta}>
-                    Homeroom {entry.homeroomTeacher} · room {entry.room} · {entry.learners}/{entry.capacity}
+                    {t("Homeroom {teacher} · room {room} · {learners}/{capacity}", {
+                      teacher: entry.homeroomTeacher,
+                      room: entry.room,
+                      learners: entry.learners,
+                      capacity: entry.capacity,
+                    })}
                   </span>
-                  <span className={styles.listMeta}>{entry.subjects.join(" · ")}</span>
+                  <span className={styles.listMeta}>{entry.subjects.map((subject) => t(subject)).join(" · ")}</span>
                 </div>
               </li>
             ))}
@@ -144,11 +152,11 @@ function SchoolAcademicContent({ data }: { data: SchoolAcademicPayload }) {
         <ul className={styles.list}>
           {data.rules.map((rule) => (
             <li key={rule} className={styles.listMeta}>
-              {rule}
+              {t(rule)}
             </li>
           ))}
         </ul>
-        <p className={styles.muted}>{data.policy}</p>
+        <p className={styles.muted}>{t(data.policy)}</p>
       </Card>
     </Shell>
   );
@@ -157,18 +165,19 @@ function SchoolAcademicContent({ data }: { data: SchoolAcademicPayload }) {
 export function SchoolRosterScreen() {
   const { data, status, error, reload } = useScreenData("SC-02");
   if (status === "loading") return <LoadingState label="Loading roster" />;
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
+  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   return <SchoolRosterContent data={data} />;
 }
 
 function SchoolRosterContent({ data }: { data: SchoolRosterPayload }) {
+  const t = useT();
   return (
     <Shell eyebrow="School" title="Roster" description={data.policy} scope={data.scope}>
       <div className={styles.metrics}>
         {Object.entries(data.counts).map(([key, value]) => (
           <div key={key} className={styles.listItem}>
             <div className={styles.listBody}>
-              <span className={styles.listMeta}>{key}</span>
+              <span className={styles.listMeta}>{t(ATTENDANCE_STATE_LABEL[key] ?? key)}</span>
               <span className={styles.listTitle}>{value}</span>
             </div>
           </div>
@@ -182,13 +191,32 @@ function SchoolRosterContent({ data }: { data: SchoolRosterPayload }) {
 }
 
 export function SchoolAttendanceScreen() {
-  const { data, status, error, reload } = useScreenData("SC-03");
-  // Held above the loading gate so a refetch keeps the confirmation and the form selection.
+  const { slug } = useParams<{ slug: string }>();
+  const { scopeKey, isDemo } = useApp();
+  return <SchoolAttendanceRegister key={`${slug}:${scopeKey}`} tenantSlug={isDemo ? undefined : slug} />;
+}
+
+type AttendanceSelection = { id: string; filter: string };
+
+function SchoolAttendanceRegister({ tenantSlug }: { tenantSlug?: string }) {
+  const [selection, setSelection] = useState<AttendanceSelection>();
+  const [lastLoadedRegister, setLastLoadedRegister] = useState<AttendanceSelection>();
+  const { data, status, error, reload } = useScreenData("SC-03", { tenantSlug, ...selection });
   const [result, setResult] = useState<LearningMutationResult | null>(null);
   const [learnerId, setLearnerId] = useState("");
   const [state, setState] = useState<"present" | "absent" | "late" | "excused">("present");
   const [reason, setReason] = useState("");
-  if (status === "loading") {
+  // A refresh of the same date must not overwrite an unsubmitted date.
+  const [draftDate, setDraftDate] = useState("");
+  const mismatched = data && selection && (data.classId !== selection.id || data.date !== selection.filter);
+  if (status === "success" && data && !mismatched) {
+    const dateChanged = data.date !== lastLoadedRegister?.filter;
+    if (data.classId !== lastLoadedRegister?.id || dateChanged) {
+      setLastLoadedRegister({ id: data.classId, filter: data.date });
+    }
+    if (dateChanged) setDraftDate(data.date);
+  }
+  if (status === "loading" || mismatched) {
     return (
       <div className={styles.page}>
         <ResultAlert result={result} />
@@ -196,15 +224,48 @@ export function SchoolAttendanceScreen() {
       </div>
     );
   }
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
+  if (status === "error" || !data) {
+    const loadError = (
+      <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />
+    );
+    if (
+      !tenantSlug || !selection || !lastLoadedRegister ||
+      (selection.id === lastLoadedRegister.id && selection.filter === lastLoadedRegister.filter)
+    ) return loadError;
+
+    return (
+      <div className={styles.page}>
+        {loadError}
+        <div className={styles.actions}>
+          <Button onClick={() => {
+            setDraftDate(lastLoadedRegister.filter);
+            setSelection(lastLoadedRegister);
+          }}>
+            Return to last loaded register
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <SchoolAttendanceContent
       data={data}
-      reload={reload}
+      reload={() => {
+        if (data.manualEntry) setSelection({ id: data.classId, filter: data.date });
+        reload();
+      }}
+      draftDate={draftDate}
+      setDraftDate={setDraftDate}
       result={result}
       setResult={setResult}
-      learnerId={learnerId || data.rows[0]?.id || ""}
+      learnerId={data.manualEntry ? learnerId : learnerId || data.rows[0]?.id || ""}
       setLearnerId={setLearnerId}
+      selectRegister={(id, filter) => {
+        setResult(null);
+        setLearnerId("");
+        setState("present");
+        setSelection({ id, filter });
+      }}
       state={state}
       setState={setState}
       reason={reason}
@@ -213,13 +274,23 @@ export function SchoolAttendanceScreen() {
   );
 }
 
+const ATTENDANCE_STATE_LABEL: Record<string, string> = {
+  present: "Present",
+  absent: "Absent",
+  late: "Late",
+  excused: "Excused",
+};
+
 function SchoolAttendanceContent({
   data,
   reload,
+  draftDate,
+  setDraftDate,
   result,
   setResult,
   learnerId,
   setLearnerId,
+  selectRegister,
   state,
   setState,
   reason,
@@ -227,10 +298,13 @@ function SchoolAttendanceContent({
 }: {
   data: SchoolAttendancePayload;
   reload: () => void;
+  draftDate: string;
+  setDraftDate: (date: string) => void;
   result: LearningMutationResult | null;
   setResult: (result: LearningMutationResult | null) => void;
   learnerId: string;
   setLearnerId: (id: string) => void;
+  selectRegister: (id: string, date: string) => void;
   state: "present" | "absent" | "late" | "excused";
   setState: (state: "present" | "absent" | "late" | "excused") => void;
   reason: string;
@@ -239,20 +313,48 @@ function SchoolAttendanceContent({
   const t = useT();
   const ports = usePorts();
   const [pending, setPending] = useState(false);
+  const saving = useRef(false);
+  const [dateError, setDateError] = useState<string>();
   const [classId, setClassId] = useState(data.classId);
+  const manualEntry = data.manualEntry;
+  const displayedClassId = manualEntry ? data.classId : classId;
+  const learners = manualEntry?.learners ?? data.rows.map((row) => ({ id: row.id, name: row.learnerName }));
+  const canSubmit = manualEntry
+    ? manualEntry.canRecord &&
+      draftDate === data.date &&
+      learners.some((learner) => learner.id === learnerId)
+    : Boolean(learnerId) && reason.trim().length >= 8;
   const reasonError =
     result?.status === "validation_error" && result.fields.includes("reason") ? result.message : undefined;
 
-  const correct = async () => {
+  // An existing entry is corrected through its audit endpoint; a missing one is
+  // created. The row id identifies the entry, the learner id the person.
+  const selectedRow = manualEntry ? undefined : data.rows.find((row) => row.id === learnerId);
+  const save = async () => {
+    if (saving.current || !canSubmit) return;
+    saving.current = true;
     setPending(true);
     setResult(null);
     try {
-      const response = await ports.actions.correctSchoolAttendance({ classId, learnerId, state, reason });
+      const response = await ports.actions.correctSchoolAttendance({
+        tenantSlug: data.scope.slug,
+        sessionDate: data.date,
+        classId: displayedClassId,
+        learnerId,
+        attendanceId: selectedRow?.attendanceId,
+        state,
+        minutes: selectedRow?.minutes,
+        reason,
+      });
       setResult(response);
-      if (response.status === "recorded") reload();
-    } catch {
-      setResult({ status: "blocked", message: "The correction could not be recorded." });
+      if (response.status === "recorded") {
+        if (manualEntry) setLearnerId("");
+        reload();
+      }
+    } catch (error) {
+      setResult({ status: "blocked", message: actionErrorMessage(error, "Attendance could not be recorded.") });
     } finally {
+      saving.current = false;
       setPending(false);
     }
   };
@@ -263,7 +365,7 @@ function SchoolAttendanceContent({
         {Object.entries(data.counts).map(([key, value]) => (
           <div key={key} className={styles.listItem}>
             <div className={styles.listBody}>
-              <span className={styles.listMeta}>{key}</span>
+              <span className={styles.listMeta}>{t(ATTENDANCE_STATE_LABEL[key] ?? key)}</span>
               <span className={styles.listTitle}>{value}</span>
             </div>
           </div>
@@ -274,11 +376,14 @@ function SchoolAttendanceContent({
         <DataTable table={data.table} />
       </Card>
       <div className={styles.twoCol}>
-        <Card title="Correct attendance" description={data.correctionPolicy}>
+        <Card title={manualEntry ? "Record attendance" : "Correct attendance"} description={data.correctionPolicy}>
           <div className={styles.stack}>
             {data.classOptions && data.classOptions.length > 0 ? (
-              <Field label="Class" htmlFor="att-class" hint="The correction is recorded against this class only.">
-                <Select id="att-class" value={classId} onChange={(event) => setClassId(event.target.value)}>
+              <Field label="Class" htmlFor="att-class" hint={manualEntry ? undefined : "The correction is recorded against this class only."}>
+                <Select id="att-class" value={displayedClassId} disabled={pending} onChange={(event) => {
+                  if (manualEntry) selectRegister(event.target.value, data.date);
+                  else setClassId(event.target.value);
+                }}>
                   {data.classOptions.map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.label}
@@ -287,29 +392,64 @@ function SchoolAttendanceContent({
                 </Select>
               </Field>
             ) : null}
+            {manualEntry ? (
+              <Field label="Attendance date" htmlFor="att-date" error={dateError}>
+                <Input
+                  id="att-date"
+                  type="date"
+                  value={draftDate}
+                  disabled={pending}
+                  onChange={(event) => {
+                    setDraftDate(event.currentTarget.value);
+                    setDateError(undefined);
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => {
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(draftDate)) {
+                      setDateError("Enter a complete date.");
+                      return;
+                    }
+                    if (draftDate !== data.date) selectRegister(data.classId, draftDate);
+                  }}
+                >
+                  {t("View date")}
+                </Button>
+              </Field>
+            ) : null}
+            {manualEntry && !manualEntry.canRecord ? (
+              <Alert tone="info" title="Recording unavailable">Choose a date in an active term of an open academic year.</Alert>
+            ) : manualEntry && learners.length === 0 ? (
+              <Alert tone="info" title="No learners to record">No eligible learners are missing an entry for this date.</Alert>
+            ) : null}
             <Field label="Learner" htmlFor="att-learner">
-              <Select id="att-learner" value={learnerId} onChange={(event) => setLearnerId(event.target.value)}>
-                {data.rows.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.learnerName}
+              <Select id="att-learner" value={learnerId} disabled={pending || learners.length === 0} onChange={(event) => setLearnerId(event.target.value)}>
+                {manualEntry ? <option value="">{t("Choose a learner")}</option> : null}
+                {learners.map((learner) => (
+                  <option key={learner.id} value={learner.id}>
+                    {learner.name}
                   </option>
                 ))}
               </Select>
             </Field>
             <Field label="State" htmlFor="att-state">
-              <Select id="att-state" value={state} onChange={(event) => setState(event.target.value as typeof state)}>
+              <Select id="att-state" value={state} disabled={pending || Boolean(manualEntry && learners.length === 0)} onChange={(event) => setState(event.target.value as typeof state)}>
                 <option value="present">{t("Present")}</option>
                 <option value="absent">{t("Absent")}</option>
                 <option value="late">{t("Late")}</option>
                 <option value="excused">{t("Excused")}</option>
               </Select>
             </Field>
-            <Field label="Reason" htmlFor="att-reason" required hint="At least 8 characters." error={reasonError}>
-              <Textarea id="att-reason" value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
-            </Field>
+            {!manualEntry ? (
+              <Field label="Reason" htmlFor="att-reason" required hint="At least 8 characters." error={reasonError}>
+                <Textarea id="att-reason" value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
+              </Field>
+            ) : null}
             <div className={styles.actions}>
-              <Button variant="primary" onClick={correct} disabled={pending}>
-                {pending ? "Recording…" : "Record correction"}
+              <Button variant="primary" onClick={save} disabled={pending || !canSubmit}>
+                {pending ? "Recording…" : manualEntry ? "Record attendance" : "Record correction"}
               </Button>
             </div>
           </div>
@@ -322,7 +462,7 @@ function SchoolAttendanceContent({
 export function SchoolReportCardsScreen() {
   const { data, status, error, reload } = useScreenData("SC-04");
   if (status === "loading") return <LoadingState label="Loading report cards" />;
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
+  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   return <SchoolReportCardsContent data={data} reload={reload} />;
 }
 
@@ -382,7 +522,7 @@ function SchoolReportCardsContent({ data, reload }: { data: SchoolReportCardsPay
               <Select id="rc-learner" value={learner} onChange={(event) => setLearner(event.target.value)}>
                 {data.rows.map((row) => (
                   <option key={row.learnerId} value={row.learnerId}>
-                    {row.learnerName} — {row.stateLabel}
+                    {row.learnerName} · {row.stateLabel}
                   </option>
                 ))}
               </Select>
@@ -412,7 +552,7 @@ function SchoolReportCardsContent({ data, reload }: { data: SchoolReportCardsPay
           <ul className={styles.list}>
             {data.publish.requirements.map((requirement) => (
               <li key={requirement} className={styles.listMeta}>
-                {requirement}
+                {t(requirement)}
               </li>
             ))}
           </ul>
@@ -425,7 +565,7 @@ function SchoolReportCardsContent({ data, reload }: { data: SchoolReportCardsPay
 export function SchoolGuardiansScreen() {
   const { data, status, error, reload } = useScreenData("SC-05");
   if (status === "loading") return <LoadingState label="Loading guardian links" />;
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
+  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   return <SchoolGuardiansContent data={data} reload={reload} />;
 }
 
@@ -486,11 +626,12 @@ function SchoolGuardiansContent({ data, reload }: { data: SchoolGuardiansPayload
 export function SchoolTuitionScreen() {
   const { data, status, error, reload } = useScreenData("SC-06");
   if (status === "loading") return <LoadingState label="Loading tuition" />;
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
+  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   return <SchoolTuitionContent data={data} />;
 }
 
 function SchoolTuitionContent({ data }: { data: SchoolTuitionPayload }) {
+  const t = useT();
   return (
     <Shell eyebrow="School" title="Tuition" description={data.policy} scope={data.scope}>
       <Card title="Invoices">
@@ -501,8 +642,8 @@ function SchoolTuitionContent({ data }: { data: SchoolTuitionPayload }) {
           {data.aging.map((bucket) => (
             <li key={bucket.bucket} className={styles.listItem}>
               <div className={styles.listBody}>
-                <span className={styles.listTitle}>{bucket.bucket}</span>
-                <span className={styles.listMeta}>{bucket.count} invoices</span>
+                <span className={styles.listTitle}>{t(bucket.bucket)}</span>
+                <span className={styles.listMeta}>{t("{count} invoices", { count: bucket.count })}</span>
               </div>
               <span className={styles.listTitle}>{bucket.amount.label}</span>
             </li>
@@ -516,11 +657,12 @@ function SchoolTuitionContent({ data }: { data: SchoolTuitionPayload }) {
 export function GuardianPortalScreen() {
   const { data, status, error, reload } = useScreenData("SC-07");
   if (status === "loading") return <LoadingState label="Loading guardian portal" />;
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
+  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   return <GuardianPortalContent data={data} />;
 }
 
 function GuardianPortalContent({ data }: { data: GuardianPortalPayload }) {
+  const t = useT();
   return (
     <Shell eyebrow="Guardian" title={data.child ? data.child.name : "Linked child"} description={data.policy} scope={data.scope}>
       {data.child ? (
@@ -541,8 +683,8 @@ function GuardianPortalContent({ data }: { data: GuardianPortalPayload }) {
                 {data.results.map((result) => (
                   <li key={result.subject} className={styles.listItem}>
                     <div className={styles.listBody}>
-                      <span className={styles.listTitle}>{result.subject}</span>
-                      <span className={styles.listMeta}>{result.published ? result.grade : "Withheld until published"}</span>
+                      <span className={styles.listTitle}>{t(result.subject)}</span>
+                      <span className={styles.listMeta}>{result.published ? result.grade : t("Withheld until published")}</span>
                     </div>
                     <Badge tone={result.published ? "success" : "warning"}>{result.published ? "Published" : "Draft"}</Badge>
                   </li>
@@ -558,7 +700,7 @@ function GuardianPortalContent({ data }: { data: GuardianPortalPayload }) {
                 { label: "State", value: data.tuition.stateLabel },
               ]}
             />
-            <p className={styles.muted}>{data.child.classLabel}</p>
+            <p className={styles.muted}>{t(data.child.classLabel)}</p>
           </Card>
         </div>
       ) : (
@@ -571,18 +713,19 @@ function GuardianPortalContent({ data }: { data: GuardianPortalPayload }) {
 export function HeAcademicScreen() {
   const { data, status, error, reload } = useScreenData("HE-01");
   if (status === "loading") return <LoadingState label="Loading program" />;
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
+  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   return <HeAcademicContent data={data} />;
 }
 
 function HeAcademicContent({ data }: { data: HeAcademicPayload }) {
+  const t = useT();
   return (
     <Shell eyebrow="University" title="Academic programs" description={data.semesterLabel} scope={data.scope}>
       <Card title="Configuration" description="Credit units and prerequisites come from program configuration, not this screen.">
-        <p className={styles.muted}>{data.policy}</p>
+        <p className={styles.muted}>{t(data.policy)}</p>
         {data.notes.map((note) => (
           <p key={note} className={styles.muted}>
-            {note}
+            {t(note)}
           </p>
         ))}
       </Card>
@@ -591,8 +734,13 @@ function HeAcademicContent({ data }: { data: HeAcademicPayload }) {
           {data.programs.map((program) => (
             <li key={program.id} className={styles.listItem}>
               <div className={styles.listBody}>
-                <span className={styles.listTitle}>{program.name}</span>
-                <span className={styles.listMeta}>{program.semesters} semesters · {program.credits} credits</span>
+                <span className={styles.listTitle}>{t(program.name)}</span>
+                <span className={styles.listMeta}>
+                  {t("{semesters} semesters · {credits} credits", {
+                    semesters: program.semesters,
+                    credits: program.credits,
+                  })}
+                </span>
               </div>
               <Badge tone={program.tone}>{program.stateLabel}</Badge>
             </li>
@@ -607,31 +755,147 @@ function HeAcademicContent({ data }: { data: HeAcademicPayload }) {
 }
 
 export function HeOfferingsScreen() {
-  const { data, status, error, reload } = useScreenData("HE-02");
-  if (status === "loading") return <LoadingState label="Loading sections" />;
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
-  return <HeOfferingsContent data={data} />;
+  const { slug } = useParams<{ slug: string }>();
+  const { isDemo, scopeKey } = useApp();
+  if (isDemo) return <HeDemoOfferings />;
+  return (
+    <Suspense fallback={<LoadingState label="Loading semesters" />}>
+      <HeSemesterPicker key={`${slug}:${scopeKey}`} tenantSlug={slug} />
+    </Suspense>
+  );
 }
 
-function HeOfferingsContent({ data }: { data: HeOfferingsPayload }) {
+function HeDemoOfferings() {
+  const t = useT();
+  const { data, status, error, reload } = useScreenData("HE-02");
+  if (status === "loading") return <LoadingState label="Loading sections" />;
+  if (status === "error" || !data) {
+    return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
+  }
   return (
     <Shell eyebrow="University" title="Sections" description={data.policy} scope={data.scope}>
       <Card title="Open sections">
         <DataTable table={data.table} />
       </Card>
-      <p className={styles.muted}>{data.notes.join(" ")}</p>
+      <p className={styles.muted}>{data.notes.map((note) => t(note)).join(" ")}</p>
     </Shell>
   );
 }
 
+function HeSemesterPicker({ tenantSlug }: { tenantSlug: string }) {
+  const t = useT();
+  const requestedSemesterId = useSearchParams().get("semester");
+  const { data, status, error, reload } = useScreenData("HE-02", { tenantSlug });
+  if (status === "loading") return <LoadingState label="Loading semesters" />;
+  if (status === "error" || !data) {
+    return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
+  }
+  const semesterOptions = data.semesterOptions ?? [];
+  const semesterId = semesterOptions.find((option) => option.id === requestedSemesterId)?.id ?? "";
+  const invalidSelection = Boolean(requestedSemesterId && !semesterId);
+
+  function selectSemester(id: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("semester", id);
+    window.history.replaceState(null, "", url);
+  }
+
+  return (
+    <Shell eyebrow="University" title="Sections" description={data.policy} scope={data.scope}>
+      {semesterOptions.length === 0 ? (
+        <Card title="Semester">
+          <EmptyState
+            icon="calendar"
+            title="No semesters configured"
+            description="This workspace has no semesters to display."
+          />
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <Field
+              label="Semester"
+              htmlFor="he-semester"
+              hint={invalidSelection ? "That semester is not available in this workspace." : undefined}
+            >
+              <Select
+                id="he-semester"
+                aria-label="Semester"
+                value={semesterId}
+                onChange={(event) => selectSemester(event.target.value)}
+              >
+                <option value="" disabled>{t("Choose a semester")}</option>
+                {semesterOptions.map((semester) => (
+                  <option key={semester.id} value={semester.id}>
+                    {t("{program} · {semester} · {status}", {
+                      program: semester.programName,
+                      semester: semester.name,
+                      status: t(semester.stateLabel),
+                    })}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </Card>
+          {semesterId ? (
+            <HeSemesterSections key={semesterId} tenantSlug={tenantSlug} semesterId={semesterId} />
+          ) : (
+            <Card>
+              <EmptyState
+                icon="calendar"
+                title="Choose a semester"
+                description="Sections load after you choose a semester."
+              />
+            </Card>
+          )}
+        </>
+      )}
+    </Shell>
+  );
+}
+
+function HeSemesterSections({ tenantSlug, semesterId }: { tenantSlug: string; semesterId: string }) {
+  const t = useT();
+  const { data, status, error, reload } = useScreenData("HE-02", { tenantSlug, id: semesterId });
+  return (
+    <Card title="Semester sections">
+      {status === "loading" ? (
+        <LoadingState label="Loading sections" />
+      ) : status === "error" || !data ? (
+        <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />
+      ) : (
+        <div className={styles.stack}>
+          <DataTable table={data.table} />
+          <p className={styles.muted}>{data.notes.map((note) => t(note)).join(" ")}</p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function HeGradesScreen() {
-  const { data, status, error, reload } = useScreenData("HE-03");
+  return (
+    <Suspense fallback={<LoadingState label="Loading grade report" />}>
+      <HeGradesScreenInner />
+    </Suspense>
+  );
+}
+
+function HeGradesScreenInner() {
+  const { slug } = useParams<{ slug: string }>();
+  const params = useSearchParams();
+  const { data, status, error, reload } = useScreenData("HE-03", {
+    tenantSlug: slug,
+    id: params.get("semester") ?? undefined,
+    secondId: params.get("learner") ?? undefined,
+  });
   if (status === "loading") return <LoadingState label="Loading grade report" />;
-  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
+  if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
   return <HeGradesContent data={data} reload={reload} />;
 }
 
 function HeGradesContent({ data, reload }: { data: HeGradesPayload; reload: () => void }) {
+  const t = useT();
   const ports = usePorts();
   const [offeringId, setOfferingId] = useState(data.offeringId);
   const [reason, setReason] = useState("");
@@ -654,12 +918,60 @@ function HeGradesContent({ data, reload }: { data: HeGradesPayload; reload: () =
     }
   };
 
+  function selectParam(key: "semester" | "learner", value: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set(key, value);
+    window.history.replaceState(null, "", url);
+  }
+
   return (
     <Shell eyebrow="University" title="Semester grades" description={data.offeringLabel} scope={data.scope}>
       <ResultAlert result={result} />
+      {data.notices.map((entry) => (
+        <Alert key={entry.id} tone={entry.tone} title={t(entry.title)}>
+          {t(entry.description)}
+        </Alert>
+      ))}
+      {data.semesterOptions && data.semesterOptions.length > 0 ? (
+        <Card title="Report">
+          <div className={styles.twoCol}>
+            <Field label="Semester" htmlFor="he-grades-semester">
+              <Select
+                id="he-grades-semester"
+                value={data.offeringId}
+                onChange={(event) => selectParam("semester", event.target.value)}
+              >
+                {data.semesterOptions.map((semester) => (
+                  <option key={semester.id} value={semester.id}>
+                    {semester.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {data.learnerOptions && data.learnerOptions.length > 0 ? (
+              <Field label="Learner" htmlFor="he-grades-learner">
+                <Select
+                  id="he-grades-learner"
+                  value={data.selectedLearnerId ?? ""}
+                  onChange={(event) => selectParam("learner", event.target.value)}
+                >
+                  {data.learnerOptions.map((learner) => (
+                    <option key={learner.id} value={learner.id}>
+                      {learner.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
       <Card title="Grade report">
         <DataTable table={data.table} />
       </Card>
+      {data.notes.length > 0 ? (
+        <p className={styles.muted}>{data.notes.map((note) => t(note)).join(" ")}</p>
+      ) : null}
       <div className={styles.twoCol}>
         <Card title="Grade scale">
           <ul className={styles.list}>
@@ -667,7 +979,7 @@ function HeGradesContent({ data, reload }: { data: HeGradesPayload; reload: () =
               <li key={entry.grade} className={styles.listItem}>
                 <div className={styles.listBody}>
                   <span className={styles.listTitle}>{entry.grade}</span>
-                  <span className={styles.listMeta}>≥ {entry.min} · {entry.points} points</span>
+                  <span className={styles.listMeta}>{t("≥ {min} · {points} points", { min: entry.min, points: entry.points })}</span>
                 </div>
                 <Badge tone="neutral">{entry.label}</Badge>
               </li>
@@ -690,7 +1002,15 @@ function HeGradesContent({ data, reload }: { data: HeGradesPayload; reload: () =
             <Field label="Reason" htmlFor="he-lock-reason" required hint="At least 8 characters." error={reasonError}>
               <Textarea id="he-lock-reason" value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
             </Field>
-            <p className={styles.muted}>CSV preview: {data.csvPreview.fileName} · {data.csvPreview.rows} rows · {data.csvPreview.issues} issue(s)</p>
+            {data.csvPreview.fileName !== "—" ? (
+              <p className={styles.muted}>
+                {t("CSV preview: {file} · {rows} rows · {issues} issue(s)", {
+                  file: data.csvPreview.fileName,
+                  rows: data.csvPreview.rows,
+                  issues: data.csvPreview.issues,
+                })}
+              </p>
+            ) : null}
             <div className={styles.actions}>
               <Button variant="primary" onClick={lock} disabled={pending}>
                 {pending ? "Locking…" : "Lock report"}

@@ -61,10 +61,14 @@ function ModulesContent({ data }: { data: ModulesPayload }) {
     <div className={styles.page}>
       <PageHeader
         title="Modules"
-        description={`${data.plan.name} · ${data.scope.branchLabel}`}
+        description={`${t(data.plan.name)} · ${t(data.scope.branchLabel)}`}
         actions={
           <Badge tone="info">
-            {data.summary.enabled} {t("enabled")} · {data.summary.available} {t("available")} · {data.summary.locked} {t("locked")}
+            {t("{enabled} enabled · {available} available · {locked} locked", {
+              enabled: data.summary.enabled,
+              available: data.summary.available,
+              locked: data.summary.locked,
+            })}
           </Badge>
         }
       />
@@ -82,8 +86,15 @@ function ModulesContent({ data }: { data: ModulesPayload }) {
       >
         <DefinitionList
           items={[
-            { label: "Included", value: data.plan.included.join(", ") },
-            { label: "Add-on required", value: data.modules.filter((module) => module.state === "locked").map((module) => module.name).join(", ") || "None" },
+            { label: "Included", value: data.plan.included.map((item) => t(item)).join(", ") },
+            {
+              label: "Add-on required",
+              value:
+                data.modules
+                  .filter((module) => module.state === "locked")
+                  .map((module) => t(module.name))
+                  .join(", ") || "None",
+            },
           ]}
         />
       </Card>
@@ -111,25 +122,25 @@ function ModulesContent({ data }: { data: ModulesPayload }) {
         {visible.map((module) => (
           <div key={module.id} className={styles.moduleCard} data-state={module.state}>
             <div className={styles.moduleHead}>
-              <h3 className={styles.moduleName}>{module.name}</h3>
+              <h3 className={styles.moduleName}>{t(module.name)}</h3>
               <Badge tone={STATE_TONE[module.state]}>{module.stateLabel}</Badge>
             </div>
-            <p className={styles.moduleDesc}>{module.description}</p>
+            <p className={styles.moduleDesc}>{t(module.description)}</p>
             <div className={styles.moduleMeta}>
-              <span>{t("Category")}: {module.category}</span>
+              <span>{t("Category")}: {t(module.category)}</span>
               <span>
-                {t("Requires")}: {module.dependencies.length > 0 ? module.dependencies.join(", ") : "No dependency"}
+                {t("Requires")}: {module.dependencies.length > 0 ? module.dependencies.map((d) => t(d)).join(", ") : t("No dependency")}
               </span>
-              {module.dependents.length > 0 ? <span>{t("Enables")}: {module.dependents.join(", ")}</span> : null}
-              <span>{t("Plan")}: {module.planRequirement}</span>
-              {module.historyNote ? <span>{module.historyNote}</span> : null}
+              {module.dependents.length > 0 ? <span>{t("Enables")}: {module.dependents.map((d) => t(d)).join(", ")}</span> : null}
+              <span>{t("Plan")}: {t(module.planRequirement)}</span>
+              {module.historyNote ? <span>{t(module.historyNote)}</span> : null}
             </div>
             <div className={styles.cardActions}>
               {module.state === "enabled" ? (
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabledReason="Disabling an active module requires an impact review and server confirmation; not available in this demo."
+                  disabledReason="Disabling an active module requires an impact review and server confirmation; not available from this screen."
                 >
                   {t("Disable module")}
                 </Button>
@@ -151,13 +162,15 @@ function ModulesContent({ data }: { data: ModulesPayload }) {
       </div>
 
       <Alert tone="info" title="Historical obligations">
-        {data.note} Disabling a module pauses new activity but keeps purchased access, issued certificates and export
-        obligations readable for the approved retention period.
+        {t(
+          "{note} Disabling a module pauses new activity but keeps purchased access, issued certificates and export obligations readable for the approved retention period.",
+          { note: t(data.note) },
+        )}
       </Alert>
 
       <ConfirmDialog
         open={active !== null}
-        title={active ? `Activate ${active.name}?` : "Activate module"}
+        title={active ? t("Activate {name}?", { name: t(active.name) }) : "Activate module"}
         confirmLabel="Request activation"
         onCancel={() => setSelected(null)}
         onConfirm={() => void requestActivation()}
@@ -165,23 +178,24 @@ function ModulesContent({ data }: { data: ModulesPayload }) {
       >
         {active ? (
           <div className={styles.dialogForm}>
-            <p>{active.description}</p>
+            <p>{t(active.description)}</p>
             <DefinitionList
               items={[
                 { label: "Current state", value: active.stateLabel },
-                { label: "Requires", value: active.dependencies.join(", ") || "No dependency" },
+                { label: "Requires", value: active.dependencies.map((d) => t(d)).join(", ") || "No dependency" },
                 { label: "Plan", value: active.planRequirement },
-                { label: "Dependents", value: active.dependents.join(", ") || "None" },
+                { label: "Dependents", value: active.dependents.map((d) => t(d)).join(", ") || "None" },
               ]}
             />
-            <p className={styles.filterLabel}>Impact</p>
-            <ul className={styles.bulletList} aria-label="Activation impact">
+            <p className={styles.filterLabel}>{t("Impact")}</p>
+            <ul className={styles.bulletList} aria-label={t("Activation impact")}>
               {active.impact.map((item) => (
-                <li key={item}>{item}</li>
+                <li key={item}>{t(item)}</li>
               ))}
             </ul>
-            <Alert tone="warning" title="No activation in this demo">
-              {data.activationDisabledReason}
+            <Alert tone="warning" title="Activation policy">
+              {data.activationDisabledReason ||
+                "Activation is audited and dependency-closed; the server re-checks plan entitlement before it enables the module."}
             </Alert>
           </div>
         ) : null}

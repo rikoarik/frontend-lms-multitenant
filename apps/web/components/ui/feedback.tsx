@@ -5,12 +5,13 @@ import { useId, useState, type ReactNode } from "react";
 import { tokenValues } from "@lms/design-tokens/values";
 import type { ChartVM, ChecklistItemVM, TabVM, TimelineEventVM } from "@/lib/api/types";
 import { cx } from "@/lib/ui/cx";
-import { useT } from "@/lib/i18n/provider";
+import { useI18n, useT } from "@/lib/i18n/provider";
 import { formatDateTime } from "@/lib/format";
 import { Icon } from "./icons";
 import styles from "./ui.module.css";
 
 export function Chart({ chart }: { chart: ChartVM }) {
+  const t = useT();
   const gradId = useId();
   const peakIndex = chart.points.reduce(
     (best, point, index) => (point.value > (chart.points[best]?.value ?? -1) ? index : best),
@@ -18,13 +19,19 @@ export function Chart({ chart }: { chart: ChartVM }) {
   );
   const [activeIndex, setActiveIndex] = useState<number>(peakIndex);
 
+  const translatedTitle = t(chart.title);
+  const translatedDescription = t(chart.description);
+  const translatedUnit = t(chart.unit);
+
   if (chart.points.length === 0) {
     return (
       <div className={styles.chartCard}>
         <div className={styles.chartHeader}>
-          <h3 className={styles.chartTitle}>{chart.title}</h3>
+          <h3 className={styles.chartTitle}>{translatedTitle}</h3>
         </div>
-        <p className={styles.metricDef}>No data in this period. The chart is intentionally blank, not an estimated line.</p>
+        <p className={styles.metricDef}>
+          {t("No data in this period. The chart is intentionally blank, not an estimated line.")}
+        </p>
       </div>
     );
   }
@@ -64,22 +71,22 @@ export function Chart({ chart }: { chart: ChartVM }) {
   return (
     <div className={styles.chartCard}>
       <div className={styles.chartHeader}>
-        <h3 className={styles.chartTitle}>{chart.title}</h3>
-        {chart.summary ? <span className={styles.chartSummaryPill}>{chart.summary}</span> : null}
+        <h3 className={styles.chartTitle}>{translatedTitle}</h3>
+        {chart.summary ? <span className={styles.chartSummaryPill}>{t(chart.summary)}</span> : null}
       </div>
 
       <div
         className={styles.lineChartStage}
         role="img"
-        aria-label={`${chart.title}. ${chart.description}. ${chart.points
-          .map((point) => `${point.label}: ${point.value} ${chart.unit}`)
+        aria-label={`${translatedTitle}. ${translatedDescription}. ${chart.points
+          .map((point) => `${point.label}: ${point.value} ${translatedUnit}`)
           .join("; ")}`}
       >
         {activePoint ? (
           <div className={styles.chartCallout} style={{ left: `${calloutLeftPct}%` }}>
             <span className={styles.chartCalloutDate}>{activePoint.label}</span>
             <strong className={styles.chartCalloutVal}>
-              {activePoint.value} {chart.unit}
+              {activePoint.value} {translatedUnit}
             </strong>
           </div>
         ) : null}
@@ -161,16 +168,16 @@ export function Chart({ chart }: { chart: ChartVM }) {
       </div>
 
       <details className={styles.chartTable}>
-        <summary>View {chart.title.toLowerCase()} as a table</summary>
-        <p className={styles.chartTableNote}>{chart.description}</p>
+        <summary>{t("View {title} as a table", { title: translatedTitle.toLowerCase() })}</summary>
+        <p className={styles.chartTableNote}>{translatedDescription}</p>
         <table>
           <thead>
             <tr>
               <th scope="col" className={styles.th}>
-                Period
+                {t("Period")}
               </th>
               <th scope="col" className={cx(styles.th, styles.numeric)}>
-                {chart.unit}
+                {translatedUnit}
               </th>
             </tr>
           </thead>
@@ -214,7 +221,7 @@ export function Tabs({ tabs, active }: { tabs: TabVM[]; active: string }) {
 }
 
 export function Timeline({ events }: { events: TimelineEventVM[] }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   if (events.length === 0) return <p className={styles.metricDef}>{t("No activity recorded for this scope.")}</p>;
   return (
     <ol className={styles.timeline} aria-label={t("Activity")}>
@@ -227,10 +234,10 @@ export function Timeline({ events }: { events: TimelineEventVM[] }) {
               {event.target ? <> · {event.target}</> : null}
             </p>
             <p className={styles.timelineMeta}>
-              {formatDateTime(event.at)}
-              {event.scope ? ` · ${event.scope}` : ""}
+              {formatDateTime(event.at, locale)}
+              {event.scope ? ` · ${t(event.scope)}` : ""}
             </p>
-            {event.reason ? <p className={styles.timelineReason}>{t("Reason")}: {event.reason}</p> : null}
+            {event.reason ? <p className={styles.timelineReason}>{t("Reason")}: {t(event.reason)}</p> : null}
           </div>
         </li>
       ))}
@@ -242,10 +249,12 @@ export function Checklist({
   items,
   onToggle,
   disabled,
+  busyId,
 }: {
   items: ChecklistItemVM[];
   onToggle?: (id: string) => void;
   disabled?: boolean;
+  busyId?: string | null;
 }) {
   const t = useT();
   return (
@@ -263,7 +272,7 @@ export function Checklist({
             <div style={{ minWidth: 0 }}>
               <p className={styles.checkTitle}>
                 {t(item.label)}{" "}
-                <span className="visually-hidden">({item.state})</span>
+                <span className="visually-hidden">({t(item.state)})</span>
               </p>
               <p className={styles.checkDesc}>{t(item.description)}</p>
               <div className={styles.stateActions}>
@@ -277,9 +286,9 @@ export function Checklist({
                     type="button"
                     className={styles.tab}
                     onClick={() => onToggle(item.id)}
-                    disabled={disabled || item.state === "blocked"}
+                    disabled={disabled || busyId === item.id || item.state === "blocked"}
                   >
-                    {t("Mark done in demo")}
+                    {busyId === item.id ? t("Updating…") : t("Mark done in demo")}
                   </button>
                 ) : null}
                 {item.help ? <span className={styles.hint}>{t(item.help)}</span> : null}

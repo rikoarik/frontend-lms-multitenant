@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/controls";
 import { Card, DataTable, DefinitionList, PageHeader } from "@/components/ui/layout";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
 import { Chart } from "@/components/ui/feedback";
+import { useT } from "@/lib/i18n/provider";
 import { AccessNotice, ServiceList } from "./shared";
 import styles from "./platform.module.css";
 
@@ -19,6 +20,7 @@ export function PlatformUsageScreen() {
 }
 
 function UsageContent({ data }: { data: PlatformUsagePayload }) {
+  const t = useT();
   return (
     <div className={styles.page}>
       <PageHeader
@@ -28,7 +30,7 @@ function UsageContent({ data }: { data: PlatformUsagePayload }) {
         meta={
           <>
             <Badge tone="neutral">{data.access.roleLabel}</Badge>
-            <span>As of {data.asOf}</span>
+            <span>{t("As of {asOf}", { asOf: data.asOf })}</span>
             <Badge tone="info">Null means not reported</Badge>
           </>
         }
@@ -46,19 +48,19 @@ function UsageContent({ data }: { data: PlatformUsagePayload }) {
 
       <section aria-labelledby="usage-costs">
         <h2 className="visually-hidden" id="usage-costs">
-          Cost signals
+          {t("Cost signals")}
         </h2>
         <div className={styles.costGrid}>
           {data.health.costSignals.map((signal) => (
             <div key={signal.id} className={styles.costCard}>
-              <p className={styles.costLabel}>{signal.label}</p>
-              <p className={styles.costValue}>{signal.valueLabel ?? "Not reported"}</p>
+              <p className={styles.costLabel}>{t(signal.label)}</p>
+              <p className={styles.costValue}>{signal.valueLabel ? t(signal.valueLabel) : t("Not reported")}</p>
               {signal.estimated ? <Badge tone="warning">ESTIMATED</Badge> : null}
-              <p className={styles.muted}>{signal.methodNote}</p>
+              <p className={styles.muted}>{t(signal.methodNote)}</p>
             </div>
           ))}
         </div>
-        <p className={styles.muted}>{data.health.costNote}</p>
+        <p className={styles.muted}>{t(data.health.costNote)}</p>
       </section>
 
       <div className={styles.grid2}>
@@ -66,12 +68,12 @@ function UsageContent({ data }: { data: PlatformUsagePayload }) {
           <ServiceList services={data.health.services} />
         </Card>
         <Card title="Incidents" description="Severity, scope and resolution. Affected tenants are named only as scope.">
-          <ul className={styles.grantList} aria-label="Service incidents">
+          <ul className={styles.grantList} aria-label={t("Service incidents")}>
             {data.health.incidents.map((incident) => (
               <li key={incident.id} className={styles.grantRow}>
                 <div className={styles.grantBody}>
                   <p className={styles.grantTitle}>
-                    {incident.service}{" "}
+                    {t(incident.service)}{" "}
                     <Badge
                       tone={
                         incident.severity === "critical" ? "danger" : incident.severity === "major" ? "warning" : "neutral"
@@ -83,7 +85,7 @@ function UsageContent({ data }: { data: PlatformUsagePayload }) {
                       {incident.resolvedAt ? "Resolved" : "Open"}
                     </Badge>
                   </p>
-                  <p className={styles.muted}>{incident.summary}</p>
+                  <p className={styles.muted}>{t(incident.summary)}</p>
                   <DefinitionList
                     items={[
                       { label: "Started", value: incident.startedAt.slice(0, 16).replace("T", " ") },

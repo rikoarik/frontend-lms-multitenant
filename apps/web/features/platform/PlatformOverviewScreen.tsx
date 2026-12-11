@@ -4,10 +4,12 @@ import { useScreenData } from "@/lib/api/context";
 import { Badge, ButtonLink } from "@/components/ui/controls";
 import { Card, DataTable, MetricCard, PageHeader } from "@/components/ui/layout";
 import { ErrorState, LoadingState } from "@/components/ui/states";
+import { useT } from "@/lib/i18n/provider";
 import { ServiceList } from "./shared";
 import styles from "./platform.module.css";
 
 export function PlatformOverviewScreen() {
+  const t = useT();
   const { data, status, error, reload } = useScreenData("PL-01");
   if (status === "loading") return <LoadingState label="Loading platform overview" />;
   if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
@@ -16,7 +18,7 @@ export function PlatformOverviewScreen() {
     <div className={styles.page}>
       <PageHeader
         title="Overview"
-        description={`${data.access.roleLabel} · As of ${data.asOf}`}
+        description={t("{role} · As of {asOf}", { role: t(data.access.roleLabel), asOf: data.asOf })}
         actions={<ButtonLink href="/platform/tenants" variant="primary" icon="building">Open tenants</ButtonLink>}
       />
 
@@ -39,7 +41,7 @@ export function PlatformOverviewScreen() {
           <Card title="Lifecycle">
             <div className={styles.lifecycleRow}>
               {data.lifecycleSummary.map((item) => (
-                <Badge key={item.lifecycle} tone={item.tone}>{item.label}: {item.count}</Badge>
+                <Badge key={item.lifecycle} tone={item.tone}>{`${t(item.label)}: ${item.count}`}</Badge>
               ))}
             </div>
           </Card>
@@ -52,8 +54,10 @@ export function PlatformOverviewScreen() {
             {data.alerts.map((alert) => (
               <li key={alert.id} className={styles.alertRow}>
                 <div className={styles.alertBody}>
-                  <p className={styles.alertTitle}>{alert.title}</p>
-                  <p className={styles.muted}>{alert.meta}{alert.due ? ` · ${alert.due}` : ""}</p>
+                  <p className={styles.alertTitle}>{t(alert.title)}</p>
+                  <p className={styles.muted}>
+                    {t(alert.meta)}
+                  </p>
                 </div>
                 <Badge tone={alert.tone}>{alert.due ?? "Info"}</Badge>
               </li>
@@ -67,7 +71,7 @@ export function PlatformOverviewScreen() {
       </Card>
 
       {data.notes.length > 0 ? (
-        <p className={styles.muted}>{data.notes.join(" · ")}</p>
+        <p className={styles.muted}>{data.notes.map((note) => t(note)).join(" · ")}</p>
       ) : null}
     </div>
   );

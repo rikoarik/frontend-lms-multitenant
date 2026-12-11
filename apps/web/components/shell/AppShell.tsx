@@ -5,8 +5,10 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { SidebarSimple } from "@phosphor-icons/react/dist/ssr";
 import { useApp } from "@/lib/api/context";
+import { workspaceSignInHref } from "@/lib/auth-entry";
+import { isPortError, PortError } from "@/lib/api/errors";
 import { MODE_LABEL, accountGroups, crumbs, platformGroups, tenantNavigation, type NavGroup } from "@/lib/navigation";
-import type { WorkspaceMode } from "@/lib/api/types";
+import type { MembershipVM, WorkspaceMode } from "@/lib/api/types";
 import { Avatar, Badge, Segmented } from "@/components/ui/controls";
 import { Dropdown } from "@/components/ui/dropdown";
 import { ErrorState, LoadingState } from "@/components/ui/states";
@@ -73,6 +75,16 @@ function NavList({
   );
 }
 
+const LIFECYCLE_LABEL: Record<MembershipVM["lifecycle"], string> = {
+  provisioning: "Provisioning",
+  trial: "Trial",
+  active: "Active",
+  past_due: "Past due",
+  restricted: "Restricted",
+  suspended: "Suspended",
+  archived: "Archived",
+};
+
 function TenantSwitcher() {
   const t = useT();
   const { session, activeMembership, switchTenant, busy } = useApp();
@@ -81,14 +93,17 @@ function TenantSwitcher() {
   if (!session || !activeMembership) return null;
   return (
     <details className={styles.tenantSwitcher}>
-      <summary className={styles.tenantSummary} aria-label={t("Switch workspace")}>
+      <summary
+        className={styles.tenantSummary}
+        aria-label={t("Switch workspace: {name}", { name: activeMembership.tenantName })}
+      >
         <span className={styles.brandLogo} style={{ background: activeMembership.brand.accent ?? undefined, color: activeMembership.brand.foreground }}>
           {activeMembership.brand.logoInitials}
         </span>
         <span className={styles.tenantText}>
           <span className={styles.tenantName}>{activeMembership.tenantName}</span>
           <span className={styles.brandSub}>
-            {activeMembership.planName} · {activeMembership.lifecycle}
+            {t(activeMembership.planName)} · {t(LIFECYCLE_LABEL[activeMembership.lifecycle])}
           </span>
         </span>
         <Icon name="chevron-down" size={16} />
@@ -123,7 +138,7 @@ function TenantSwitcher() {
             <span className={styles.tenantText}>
               <span className={styles.tenantName}>{membership.tenantName}</span>
               <span className={styles.brandSub}>
-                {membership.roles.join(", ")} · {membership.branches.length}{" "}
+                {membership.roles.map((role) => t(role)).join(", ")} · {membership.branches.length}{" "}
                 {membership.branches.length === 1 ? t("branch") : t("branches")}
               </span>
             </span>
@@ -138,13 +153,28 @@ function TenantSwitcher() {
   );
 }
 
-function BranchAndMode() {
+function BranchAndMode({ onNavigate }: { onNavigate: () => void }) {
   const t = useT();
   const { activeMembership, session, switchBranch, switchMode, busy } = useApp();
+  const router = useRouter();
+  const pathname = usePathname();
   if (!activeMembership || !session) return null;
+  const handleModeChange = async (mode: WorkspaceMode) => {
+    await switchMode(mode);
+    const target =
+      mode === "manage"
+        ? `/t/${activeMembership.slug}/overview`
+        : mode === "teach"
+          ? `/t/${activeMembership.slug}/teach`
+          : `/t/${activeMembership.slug}/learn`;
+    onNavigate();
+    if (pathname !== target) {
+      router.push(target);
+    }
+  };
   return (
     <div className={styles.scopeControls}>
-      {activeMembership.branches.length > 1 ? (
+      {activeMembership.branches.length > 0 ? (
         <div className={styles.branchRow}>
           <Dropdown<string>
             id="branch-switch"
@@ -168,7 +198,7 @@ function BranchAndMode() {
           <Segmented<WorkspaceMode>
             label={t("Workspace mode")}
             value={session.mode}
-            onChange={(mode) => void switchMode(mode)}
+            onChange={(mode) => void handleModeChange(mode)}
             disabled={busy}
             options={activeMembership.modes.map((mode) => ({ value: mode, label: t(MODE_LABEL[mode]) }))}
           />
@@ -215,15 +245,15 @@ function Topbar({
       </button>
       <nav className={styles.crumbs} aria-label={t("Breadcrumb")}>
         {variant === "tenant" && activeMembership ? (
-          <Link href={`/t/${activeMembership.slug}/overview`} className={styles.crumb}>
+          <Link href={`/t/${activeMembership.slug}/overview`} className={cx(styles.crumb, styles.crumbRoot)}>
             {activeMembership.tenantName}
           </Link>
         ) : (
-          <span className={styles.crumb}>{t(variant === "platform" ? "Platform" : "Account")}</span>
+          <span className={cx(styles.crumb, styles.crumbRoot)}>{t(variant === "platform" ? "Platform" : "Account")}</span>
         )}
-        {trail.map((crumb) => (
+        {trail.map((crumb, index) => (
           <span key={crumb.label} className={styles.crumbWrap}>
-            <span className={styles.crumbSep} aria-hidden="true">
+            <span className={cx(styles.crumbSep, index === 0 && styles.crumbRootSep)} aria-hidden="true">
               /
             </span>
             <span className={styles.crumb} aria-current="page">
@@ -242,7 +272,7 @@ function Topbar({
           onClick={onOpenSearch}
         >
           <Icon name="search" size={16} />
-          <span className={styles.searchTriggerText}>{t("Search menus, settings…")}</span>
+          <span className={styles.searchTriggerText}>{t("Search…")}</span>
           <kbd className={styles.searchTriggerKbd}>⌘K</kbd>
         </button>
         <LanguageSwitcher />
@@ -259,7 +289,7 @@ function Topbar({
           </Link>
         ) : null}
         <Link href="/account/profile" className={styles.profileLink} aria-label={t("Account and preferences")}>
-          <Avatar initials={session?.user.initials ?? "DX"} size="sm" />
+          <Avatar initials={session?.user.initials ?? "DS"} size="sm" />
           <span className={styles.profileName}>{session?.user.name ?? t("Account")}</span>
           <Icon name="chevron-down" size={16} className={styles.profileChevron} />
         </Link>
@@ -270,13 +300,21 @@ function Topbar({
 
 export function AppShell({ variant, children }: { variant: ShellVariant; children: ReactNode }) {
   const t = useT();
-  const { session, sessionStatus, sessionError, activeMembership, refreshSession, switchTenant } = useApp();
+  const { session, sessionStatus, sessionError, activeMembership, refreshSession, switchTenant, switchMode, isDemo } = useApp();
+  const router = useRouter();
   const pathname = usePathname();
+  const needsSignIn = sessionStatus === "ready" && !session;
+
+  useEffect(() => {
+    if (needsSignIn) router.replace(workspaceSignInHref(pathname));
+  }, [needsSignIn, pathname, router]);
   const params = useParams<{ slug?: string }>();
   const slugParam = typeof params.slug === "string" ? params.slug : undefined;
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [switchError, setSwitchError] = useState<{ slug: string; error: PortError } | null>(null);
+  const [switchAttempt, setSwitchAttempt] = useState(0);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -310,7 +348,13 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
     if (variant !== "tenant" || !slugParam || sessionStatus !== "ready") return;
     if (!slugTenantId) return;
     if (activeMembership?.slug === slugParam) return;
-    void switchTenant(slugTenantId).catch(() => undefined);
+    let cancelled = false;
+    void switchTenant(slugTenantId).catch((error: unknown) => {
+      if (!cancelled) {
+        setSwitchError({ slug: slugParam, error: isPortError(error) ? error : new PortError("error", "The workspace could not be switched.") });
+      }
+    });
+    return () => { cancelled = true; };
   }, [
     variant,
     slugParam,
@@ -318,10 +362,36 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
     slugTenantId,
     activeMembership?.slug,
     switchTenant,
+    switchAttempt,
   ]);
 
   useEffect(() => {
-    const banner = document.querySelector<HTMLElement>('[aria-label="Demo data notice"]');
+    if (variant !== "tenant" || !activeMembership || !session || sessionStatus !== "ready") return;
+    if (activeMembership.slug !== slugParam) return;
+    const base = `/t/${activeMembership.slug}`;
+    let expected: WorkspaceMode | null = null;
+    if (pathname === `${base}/learn` || pathname.startsWith(`${base}/learn/`)) {
+      expected = "learn";
+    } else if (pathname === `${base}/teach` || pathname.startsWith(`${base}/teach/`)) {
+      expected = "teach";
+    } else if (
+      pathname === `${base}/overview` ||
+      pathname.startsWith(`${base}/organization/`) ||
+      pathname.startsWith(`${base}/settings/`) ||
+      pathname.startsWith(`${base}/billing`) ||
+      pathname === `${base}/modules` ||
+      pathname.startsWith(`${base}/integrations`) ||
+      pathname.startsWith(`${base}/automation`)
+    ) {
+      expected = "manage";
+    }
+    if (expected && expected !== session.mode && activeMembership.modes.includes(expected)) {
+      void switchMode(expected).catch(() => undefined);
+    }
+  }, [variant, activeMembership, session, sessionStatus, slugParam, pathname, switchMode]);
+
+  useEffect(() => {
+    const banner = document.querySelector<HTMLElement>('[data-demo-banner="true"]');
     const skip = document.querySelector<HTMLElement>(".skip-link");
     if (menuOpen) {
       wasOpen.current = true;
@@ -365,11 +435,11 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
     return () => window.removeEventListener("keydown", onKey);
   }, [sessionStatus, session]);
 
-  if (sessionStatus === "loading") {
+  if (sessionStatus === "loading" || needsSignIn) {
     return (
       <main id="main-content" className={styles.boot}>
         <div style={{ width: "100%", maxWidth: "var(--size-prose-max)" }}>
-          <LoadingState label={t("Loading your workspace")} rows={5} />
+          <LoadingState label={needsSignIn ? t("Loading sign-in") : t("Loading your workspace")} rows={5} />
         </div>
       </main>
     );
@@ -381,13 +451,13 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
         <ErrorState
           code={sessionError?.code ?? "error"}
           message={sessionError?.message}
-          onRetry={() => void refreshSession()}
+          onRetry={() => void refreshSession().catch(() => undefined)}
         />
       </main>
     );
   }
 
-  if (variant === "tenant" && (!activeMembership || (slugParam && !slugTenantId))) {
+  if (variant === "tenant" && ((slugParam && !slugTenantId) || (!slugParam && !activeMembership))) {
     return (
       <main id="main-content" className={styles.boot}>
         <div className={styles.stateCard}>
@@ -403,12 +473,19 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
     );
   }
 
-  if (variant === "tenant" && slugParam && activeMembership && activeMembership.slug !== slugParam) {
+  if (variant === "tenant" && slugParam && activeMembership?.slug !== slugParam) {
     return (
       <main id="main-content" className={styles.boot}>
-        <div style={{ width: "100%", maxWidth: "var(--size-prose-max)" }}>
-          <LoadingState label={t("Switching workspace context")} rows={3} />
-        </div>
+        {switchError?.slug === slugParam ? (
+          <ErrorState code={switchError.error.code} message={switchError.error.message} headingLevel="h1" onRetry={() => {
+            setSwitchError(null);
+            setSwitchAttempt((attempt) => attempt + 1);
+          }} />
+        ) : (
+          <div style={{ width: "100%", maxWidth: "var(--size-prose-max)" }}>
+            <LoadingState label={t("Switching workspace context")} rows={3} />
+          </div>
+        )}
       </main>
     );
   }
@@ -433,12 +510,12 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
       ? platformGroups
       : variant === "account"
         ? accountGroups
-        : tenantNavigation(activeMembership as NonNullable<typeof activeMembership>, slug, session.mode);
+        : tenantNavigation(activeMembership as NonNullable<typeof activeMembership>, slug, session.mode, isDemo);
 
   const brandName =
-    variant === "platform" ? t("Dexotic Platform") : variant === "account" ? t("Dexotic Account") : (activeMembership?.tenantName ?? t("Workspace"));
+    variant === "platform" ? t("DexSkill Platform") : variant === "account" ? t("DexSkill Account") : (activeMembership?.tenantName ?? t("Workspace"));
   const brandSub =
-    variant === "platform" ? t("Control plane") : variant === "account" ? session.user.email : `${activeMembership?.planName ?? ""}`;
+    variant === "platform" ? t("Control plane") : variant === "account" ? session.user.email : t(activeMembership?.planName ?? "");
 
   return (
     <div className={styles.shell}>
@@ -447,7 +524,8 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
           <button
             type="button"
             className={styles.backdrop}
-            aria-label={t("Close navigation")}
+            aria-label={t("Dismiss navigation overlay")}
+            tabIndex={-1}
             onClick={() => setMenuOpen(false)}
           />
         ) : null}
@@ -461,25 +539,33 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
             <>
               <div className={styles.tenantHeaderRow}>
                 <TenantSwitcher />
-                  <button
-                    type="button"
-                    className={styles.collapseButton}
-                    aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
-                    aria-pressed={collapsed}
-                    onClick={toggleCollapsed}
-                  >
-                    {collapsed ? (
-                      <SidebarSimple size={16} weight="bold" aria-hidden="true" />
-                    ) : (
-                      <SidebarSimple size={16} weight="fill" aria-hidden="true" />
-                    )}
-                  </button>
+                <button
+                  type="button"
+                  className={styles.collapseButton}
+                  aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
+                  aria-pressed={collapsed}
+                  onClick={toggleCollapsed}
+                >
+                  {collapsed ? (
+                    <SidebarSimple size={16} weight="bold" aria-hidden="true" />
+                  ) : (
+                    <SidebarSimple size={16} weight="fill" aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className={styles.drawerCloseButton}
+                  aria-label={t("Close navigation")}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <Icon name="close" size={16} />
+                </button>
               </div>
-              <BranchAndMode />
+              <BranchAndMode onNavigate={() => setMenuOpen(false)} />
             </>
           ) : (
             <div className={styles.brand}>
-              <span className={styles.brandLogo}>DX</span>
+              <span className={styles.brandLogo}>DS</span>
               <span className={styles.brandText}>
                 <span className={styles.brandName}>{brandName}</span>
                 <span className={styles.brandSub}>{brandSub}</span>
@@ -492,10 +578,18 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
                 onClick={toggleCollapsed}
               >
                 {collapsed ? (
-                      <SidebarSimple size={16} weight="bold" aria-hidden="true" />
-                    ) : (
-                      <SidebarSimple size={16} weight="fill" aria-hidden="true" />
-                    )}
+                  <SidebarSimple size={16} weight="bold" aria-hidden="true" />
+                ) : (
+                  <SidebarSimple size={16} weight="fill" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                className={styles.drawerCloseButton}
+                aria-label={t("Close navigation")}
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="close" size={16} />
               </button>
             </div>
           )}
@@ -510,19 +604,10 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
               className={styles.footerLink}
               aria-label={t("Help and account")}
               title={collapsed ? t("Help and account") : undefined}
+              onClick={() => setMenuOpen(false)}
             >
               <Icon name="help" size={16} /> <span className={styles.footerText}>{t("Help & account")}</span>
             </Link>
-            {variant === "tenant" && activeMembership?.roles.includes("owner") ? (
-              <Link
-                href={`/t/${slug}/settings/audit`}
-                className={styles.footerLink}
-                aria-label={t("Audit and support")}
-                title={collapsed ? t("Audit and support") : undefined}
-              >
-                <Icon name="shield" size={16} /> <span className={styles.footerText}>{t("Audit & support")}</span>
-              </Link>
-            ) : null}
           </div>
         </aside>
         <div className={styles.content} inert={menuOpen ? true : undefined}>

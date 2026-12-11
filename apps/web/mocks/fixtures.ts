@@ -552,6 +552,7 @@ export const MARKETING: MarketingPayload = {
 };
 
 export const ONBOARDING_SETUP: OnboardingSetupPayload = {
+  mode: "demo",
   steps: [
     { id: "organization", label: "Organization", status: "current" },
     { id: "template", label: "Template", status: "pending" },
@@ -662,8 +663,8 @@ export function buildWorkspaces(userId: string): WorkspacesPayload {
 
 export const AUTH_PAYLOAD: AuthPayload = {
   variant: "sign-in",
-  productName: "Dexotic Universal LMS",
-  supportEmail: "support@dexotic.example",
+  productName: "DexSkill",
+  supportEmail: "support@dexskill.example",
   mfaHint: "Demo code 246810. This simulated check never represents real identity verification.",
   demoResetToken: "demo-reset",
   demoAccounts: DEMO_ACCOUNTS,

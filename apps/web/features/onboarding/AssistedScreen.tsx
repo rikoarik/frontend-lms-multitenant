@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useScreenData } from "@/lib/api/context";
+import { useScreenData, useApp } from "@/lib/api/context";
 import type { AssistedOnboardingPayload } from "@/lib/api/types";
 import { Badge, Button, ButtonLink, Segmented } from "@/components/ui/controls";
 import { Card, DefinitionList, PageHeader } from "@/components/ui/layout";
@@ -9,6 +9,7 @@ import { Alert, EmptyState, ErrorState, LoadingState } from "@/components/ui/sta
 import { Timeline } from "@/components/ui/feedback";
 import { formatDateTime } from "@/lib/format";
 import { Icon } from "@/components/ui/icons";
+import { useI18n } from "@/lib/i18n/provider";
 import styles from "./onboarding.module.css";
 
 export function AssistedScreen() {
@@ -22,51 +23,81 @@ export function AssistedScreen() {
 
 type CaseStatus = "queued" | "running" | "succeeded" | "failed" | "needs_attention";
 
+/**
+ * Demo-only status preview. The live screen must never derive a step from the
+ * case status: a step is done only when the API says so. This helper exists
+ * solely for the isolated demo runtime, where there is no worker to advance a
+ * case and the reviewer needs to see every presentation branch.
+ */
+function previewSteps(
+  steps: AssistedOnboardingPayload["provisioning"]["steps"],
+  status: CaseStatus,
+): AssistedOnboardingPayload["provisioning"]["steps"] {
+  if (status === "succeeded") return steps.map((step) => ({ ...step, state: "done" as const }));
+  if (status === "failed") {
+    return steps.map((step, index) =>
+      index === 2 ? { ...step, state: "failed" as const } : index < 2 ? { ...step, state: "done" as const } : step,
+    );
+  }
+  if (status === "queued") {
+    return steps.map((step) => ({ ...step, state: "pending" as const, detail: undefined }));
+  }
+  if (status === "needs_attention") {
+    return steps.map((step, index) => (index === 2 ? { ...step, state: "active" as const } : step));
+  }
+  return steps;
+}
+
 function AssistedContent({ data }: { data: AssistedOnboardingPayload }) {
-  const [caseStatus, setCaseStatus] = useState<CaseStatus>(data.provisioning.status);
-  const steps =
-    caseStatus === "succeeded"
-      ? data.provisioning.steps.map((step) => ({ ...step, state: "done" as const }))
-      : caseStatus === "failed"
-        ? data.provisioning.steps.map((step, index) =>
-            index === 2 ? { ...step, state: "failed" as const } : index < 2 ? { ...step, state: "done" as const } : step,
-          )
-        : caseStatus === "queued"
-          ? data.provisioning.steps.map((step) => ({ ...step, state: "pending" as const, detail: undefined }))
-          : caseStatus === "needs_attention"
-            ? data.provisioning.steps.map((step, index) => (index === 2 ? { ...step, state: "active" as const } : step))
-            : data.provisioning.steps;
+  const { t, locale } = useI18n();
+  const { isDemo } = useApp();
+  const [previewStatus, setPreviewStatus] = useState<CaseStatus>(data.provisioning.status);
+  // Live mode reads the persisted case verbatim; only the demo runtime may
+  // preview another status locally.
+  const caseStatus = isDemo ? previewStatus : data.provisioning.status;
+  const steps = isDemo ? previewSteps(data.provisioning.steps, previewStatus) : data.provisioning.steps;
   const statusTone = caseStatus === "succeeded" ? "success" : caseStatus === "failed" ? "danger" : caseStatus === "needs_attention" ? "warning" : "info";
+  const hasSupportGrant = Boolean(data.supportAccess.scope);
 
   return (
     <div className={styles.page}>
       <PageHeader
-        eyebrow={`Assisted onboarding · ${data.caseId}`}
+        eyebrow={t("Assisted onboarding · {caseId}", { caseId: data.caseId })}
         title={data.customer}
-        description={`Target workspace ${data.targetTenant}. Assigned to ${data.assignedTo}. Support access is scoped, time-limited and audited.`}
+        description={t(
+          "Target workspace {targetTenant}. Assigned to {assignedTo}. Opening this case grants no access on its own.",
+          { targetTenant: data.targetTenant, assignedTo: data.assignedTo },
+        )}
         actions={<Badge tone={statusTone}>{caseStatus.replaceAll("_", " ")}</Badge>}
-        meta={<span>CSV: {data.csvPreview.fileName}</span>}
+        meta={<span>{t("CSV: {file}", { file: data.csvPreview.fileName })}</span>}
       />
 
-      <Alert tone="info" title="Simulated support case">
-        No tenant, CSV import, invitation or domain verification occurs in this frontend. Actions below are shown with
-        explicit reasons instead of simulated success.
+      <Alert tone="info" title={isDemo ? "Simulated support case" : "Platform support case"}>
+        {isDemo
+          ? t(
+              "No tenant, CSV import, invitation or domain verification occurs in this frontend. Actions below are shown with explicit reasons instead of simulated success.",
+            )
+          : t(
+              "This case is stored by the API. Opening a case does not create a tenant, import the CSV, send an invitation or verify a domain, and no provisioning worker is connected yet. The buttons below stay disabled, each with its reason.",
+            )}
       </Alert>
 
-      <Card title="Demo status preview" description="Presentation harness only; no provider job is connected.">
-        <Segmented<CaseStatus>
-          label="Preview provisioning status"
-          value={caseStatus}
-          onChange={setCaseStatus}
-          options={[
-            { value: "queued", label: "Queued" },
-            { value: "running", label: "Running" },
-            { value: "succeeded", label: "Succeeded" },
-            { value: "failed", label: "Failed" },
-            { value: "needs_attention", label: "Needs attention" },
-          ]}
-        />
-      </Card>
+      {isDemo ? (
+        <Card title="Demo status preview" description="Presentation harness only; no provider job is connected.">
+          <Segmented<CaseStatus>
+            label="Preview provisioning status"
+            value={previewStatus}
+            onChange={setPreviewStatus}
+            options={[
+              { value: "queued", label: "Queued" },
+              { value: "running", label: "Running" },
+              { value: "succeeded", label: "Succeeded" },
+              { value: "failed", label: "Failed" },
+              { value: "needs_attention", label: "Needs attention" },
+            ]}
+          />
+        </Card>
+      ) : null}
 
       <div className={styles.layout}>
         <div className={styles.stack}>
@@ -81,15 +112,22 @@ function AssistedContent({ data }: { data: AssistedOnboardingPayload }) {
                     />
                   </span>
                   <span>
-                    <strong>{step.label}</strong>
-                    {step.detail ? <span className={styles.text}> — {step.detail}</span> : null}
+                    <strong>{t(step.label)}</strong>
+                    {step.detail ? <span className={styles.text}>: {t(step.detail)}</span> : null}
                   </span>
-                  <span className={styles.provisionState}>{step.state}</span>
+                  <span className={styles.provisionState}>{t(step.state)}</span>
                 </li>
               ))}
             </ol>
+            <p className={styles.text}>
+              {t("Step states come from the API; this screen never derives a completed step.")}
+            </p>
             {data.provisioning.startedAt ? (
-              <p className={styles.text}>Started {formatDateTime(data.provisioning.startedAt)}. No provider job is connected.</p>
+              <p className={styles.text}>
+                {t("Started {at}.", {
+                  at: formatDateTime(data.provisioning.startedAt, locale),
+                })}
+              </p>
             ) : null}
           </Card>
 
@@ -99,22 +137,26 @@ function AssistedContent({ data }: { data: AssistedOnboardingPayload }) {
             action={
               <Badge tone={data.csvPreview.rows.length === 0 ? "neutral" : data.csvPreview.summary.errors > 0 ? "danger" : "success"}>
                 {data.csvPreview.rows.length === 0
-                  ? "No rows"
-                  : `${data.csvPreview.summary.valid} valid · ${data.csvPreview.summary.warnings} warnings · ${data.csvPreview.summary.errors} errors`}
+                  ? t("No rows")
+                  : t("{valid} valid · {warnings} warnings · {errors} errors", {
+                      valid: data.csvPreview.summary.valid,
+                      warnings: data.csvPreview.summary.warnings,
+                      errors: data.csvPreview.summary.errors,
+                    })}
               </Badge>
             }
           >
             {data.csvPreview.rows.length === 0 ? (
               <EmptyState icon="folder" title="No CSV rows" description="The preview contains no rows, so no counts are inferred." />
             ) : (
-            <div className={styles.csvWrap} tabIndex={0} role="region" aria-label="Roster CSV preview; scrolls horizontally to reveal all columns.">
+            <div className={styles.csvWrap} tabIndex={0} role="region" aria-label={t("Roster CSV preview; scrolls horizontally to reveal all columns.")}>
               <table className={styles.csvTable}>
-                <caption className="visually-hidden">CSV roster preview</caption>
+                <caption className="visually-hidden">{t("CSV roster preview")}</caption>
                 <thead>
                   <tr>
                     {data.csvPreview.columns.map((column) => (
                       <th key={column} scope="col">
-                        {column}
+                        {t(column)}
                       </th>
                     ))}
                   </tr>
@@ -123,7 +165,7 @@ function AssistedContent({ data }: { data: AssistedOnboardingPayload }) {
                   {data.csvPreview.rows.map((row, index) => (
                     <tr key={`${index}-${row.email}`}>
                       {data.csvPreview.columns.map((column) => (
-                        <td key={column}>{row[column] || <span className={styles.missing}>missing</span>}</td>
+                        <td key={column}>{row[column] || <span className={styles.missing}>{t("missing")}</span>}</td>
                       ))}
                     </tr>
                   ))}
@@ -136,15 +178,19 @@ function AssistedContent({ data }: { data: AssistedOnboardingPayload }) {
                 <li key={`${issue.row}-${issue.field}`}>
                   <Badge tone={issue.severity === "error" ? "danger" : "warning"}>{issue.severity}</Badge>
                   <span>
-                    Row {issue.row}, {issue.field}: {issue.message}
+                    {t("Row {row}, {field}: {message}", {
+                      row: issue.row,
+                      field: t(issue.field),
+                      message: t(issue.message),
+                    })}
                   </span>
                 </li>
               ))}
             </ul>
-            <div className={styles.actions}>
+            <div className={styles.assistedActions}>
               <Button
                 variant="primary"
-                disabledReason="Requires the support role plus a live provisioning worker (not part of this frontend demo)."
+                disabledReason="Requires the support role plus a connected provisioning worker; no worker runs in this release."
               >
                 Fix and revalidate
               </Button>
@@ -169,28 +215,37 @@ function AssistedContent({ data }: { data: AssistedOnboardingPayload }) {
         </div>
 
         <aside className={styles.aside}>
-          <Card title="Allowed actions in this slice">
+          <Card title="Planned operator actions" description="Described for the operator flow; this screen does not execute them.">
             <ul className={styles.requirements}>
               {data.allowedActions.map((action) => (
-                <li key={action}>{action}</li>
+                <li key={action}>{t(action)}</li>
               ))}
             </ul>
             <p className={styles.text}>
-              These actions are described for the future operator flow; only the disabled buttons above are rendered
-              here, with reasons.
+              {t(
+                "These actions are described for the future operator flow; only the disabled buttons above are rendered here, with reasons.",
+              )}
             </p>
           </Card>
           <Card title="Support access">
             <DefinitionList
               items={[
-                { label: "Case", value: data.supportAccess.caseId },
-                { label: "Scope", value: data.supportAccess.scope },
-                { label: "Expires", value: formatDateTime(data.supportAccess.expiresAt) },
-                { label: "Approved by", value: data.supportAccess.approvedBy },
-                { label: "Reason", value: data.supportAccess.reason },
+                { label: "Case", value: data.supportAccess.caseId || "—" },
+                { label: "Scope", value: hasSupportGrant ? data.supportAccess.scope : t("Not granted") },
+                {
+                  label: "Expires",
+                  value: hasSupportGrant ? formatDateTime(data.supportAccess.expiresAt, locale) : "—",
+                },
+                { label: "Approved by", value: hasSupportGrant ? data.supportAccess.approvedBy : "—" },
+                {
+                  label: "Reason",
+                  value: hasSupportGrant
+                    ? data.supportAccess.reason
+                    : t("No time-limited support grant is recorded for this case."),
+                },
               ]}
             />
-            <p className={styles.text}>Exit is always available and audited. Scope never widens silently.</p>
+            <p className={styles.text}>{t("Exit is always available and audited. Scope never widens silently.")}</p>
             <ButtonLink href="/onboarding/checklist" variant="secondary" fullWidth>
               View activation checklist
             </ButtonLink>

@@ -35,7 +35,7 @@ export function ScopeBar({ scope }: { scope: LearningScopeVM }) {
           {scope.branchScope === "all" ? t("All permitted branches") : t("Single branch")}
         </Badge>
       ) : null}
-      <Badge tone={scope.lifecycle === "active" ? "success" : "warning"}>{scope.lifecycle}</Badge>
+      <Badge tone={scope.lifecycle === "active" ? "success" : "warning"}>{t(scope.lifecycle)}</Badge>
     </div>
   );
 }
@@ -68,6 +68,7 @@ export function ResultAlert({
   result: LearningMutationResult | null;
   onDismiss?: () => void;
 }) {
+  const t = useT();
   if (!result) return null;
   const tone =
     result.status === "validation_error" || result.status === "blocked"
@@ -77,10 +78,10 @@ export function ResultAlert({
         : "success";
   return (
     <Alert tone={tone} title={result.status.replaceAll("_", " ")}>
-      <span>{result.message}</span>
+      <span>{t(result.message)}</span>
       {onDismiss ? (
         <button type="button" className={styles.listMeta} onClick={onDismiss}>
-          Dismiss
+          {t("Dismiss")}
         </button>
       ) : null}
     </Alert>
@@ -88,9 +89,10 @@ export function ResultAlert({
 }
 
 export function Checklist({ items, title }: { items: ChecklistItemVM[]; title: string }) {
+  const t = useT();
   return (
     <div className={styles.tight}>
-      <span className={styles.sectionLabel}>{title}</span>
+      <span className={styles.sectionLabel}>{t(title)}</span>
       <ul className={styles.checklist}>
         {items.map((item) => (
           <li key={item.id} className={styles.checkItem} data-state={item.state}>
@@ -98,10 +100,10 @@ export function Checklist({ items, title }: { items: ChecklistItemVM[]; title: s
               {item.state === "done" ? <Icon name="check" size={16} /> : item.state === "blocked" ? "!" : "·"}
             </span>
             <span>
-              <strong>{item.label}</strong>
-              <span className="visually-hidden"> ({item.state})</span>
-              <span className={styles.listMeta}>: {item.description}</span>
-              {item.help ? <span className={styles.listMeta}> {item.help}</span> : null}
+              <strong>{t(item.label)}</strong>
+              <span className="visually-hidden"> ({t(item.state)})</span>
+              <span className={styles.listMeta}>: {t(item.description)}</span>
+              {item.help ? <span className={styles.listMeta}> {t(item.help)}</span> : null}
             </span>
           </li>
         ))}
@@ -142,12 +144,13 @@ export function TableCard({
   children?: ReactNode;
   action?: ReactNode;
 }) {
+  const t = useT();
   return (
     <section className={styles.stack}>
       <div className={styles.row}>
         <div className={styles.tight}>
-          <h2 className={styles.listTitle}>{title}</h2>
-          {description ? <p className={styles.muted}>{description}</p> : null}
+          <h2 className={styles.listTitle}>{t(title)}</h2>
+          {description ? <p className={styles.muted}>{t(description)}</p> : null}
         </div>
         {action}
       </div>

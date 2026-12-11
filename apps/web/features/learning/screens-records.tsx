@@ -1,12 +1,14 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, ButtonLink, Progress } from "@/components/ui/controls";
 import { Card, DataTable, DefinitionList, PageHeader } from "@/components/ui/layout";
 import { Field, Input, Select, Textarea } from "@/components/ui/forms";
 import { Alert, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { usePorts, useScreenData } from "@/lib/api/context";
+import { useApp, usePorts, useScreenData } from "@/lib/api/context";
+import { isPortError } from "@/lib/api/errors";
+import { useT } from "@/lib/i18n/provider";
 import type {
   AssessmentsPayload,
   AssignmentsPayload,
@@ -43,6 +45,7 @@ function QuestionBankScreenInner() {
 }
 
 function QuestionBankContent({ data }: { data: QuestionBankPayload }) {
+  const t = useT();
   return (
     <div className={styles.page}>
       <PageHeader
@@ -63,7 +66,7 @@ function QuestionBankContent({ data }: { data: QuestionBankPayload }) {
                 <div className={styles.inline}>
                   <Badge tone="neutral">{data.selected.typeLabel}</Badge>
                   <Badge tone="info">{data.selected.difficultyLabel}</Badge>
-                  <Badge tone="neutral">{data.selected.points} points</Badge>
+                  <Badge tone="neutral">{t("{points} points", { points: data.selected.points })}</Badge>
                 </div>
                 <DefinitionList
                   items={[
@@ -74,16 +77,16 @@ function QuestionBankContent({ data }: { data: QuestionBankPayload }) {
                     {
                       label: "Answer",
                       value: data.selected.answerVisible ? (
-                        <span className={styles.answer}>{data.selected.answer ?? "No answer recorded"}</span>
+                        <span className={styles.answer}>{data.selected.answer ? t(data.selected.answer) : t("No answer recorded")}</span>
                       ) : (
-                        <span className={styles.muted}>{data.selected.answerHiddenReason ?? "Hidden by policy"}</span>
+                        <span className={styles.muted}>{t(data.selected.answerHiddenReason ?? "Hidden by policy")}</span>
                       ),
                     },
                   ]}
                 />
               </div>
             ) : (
-              <p className={styles.muted}>Select a question to inspect its safe metadata.</p>
+              <p className={styles.muted}>{t("Select a question to inspect its safe metadata.")}</p>
             )}
           </Card>
           <Card title="Pools">
@@ -91,9 +94,13 @@ function QuestionBankContent({ data }: { data: QuestionBankPayload }) {
               {data.pools.map((pool) => (
                 <li key={pool.id} className={styles.listItem}>
                   <div className={styles.listBody}>
-                    <span className={styles.listTitle}>{pool.label}</span>
+                    <span className={styles.listTitle}>{t(pool.label)}</span>
                     <span className={styles.listMeta}>
-                      {pool.subject} · {pool.questionCount} questions · {pool.note}
+                      {t("{subject} · {count} questions · {note}", {
+                        subject: t(pool.subject),
+                        count: pool.questionCount,
+                        note: t(pool.note),
+                      })}
                     </span>
                   </div>
                 </li>
@@ -102,8 +109,12 @@ function QuestionBankContent({ data }: { data: QuestionBankPayload }) {
           </Card>
           <Card title="CSV import preview" description={data.importDisabledReason}>
             <p className={styles.muted}>
-              {data.importPreview.fileName}: {data.importPreview.summary.valid} valid, {data.importPreview.summary.warnings} warnings,{" "}
-              {data.importPreview.summary.errors} errors. Nothing is imported by this demo.
+              {t("{file}: {valid} valid, {warnings} warnings, {errors} errors. Nothing is imported by this demo.", {
+                file: data.importPreview.fileName,
+                valid: data.importPreview.summary.valid,
+                warnings: data.importPreview.summary.warnings,
+                errors: data.importPreview.summary.errors,
+              })}
             </p>
           </Card>
         </div>
@@ -129,6 +140,7 @@ function AssessmentsScreenInner() {
 }
 
 function AssessmentsContent({ data }: { data: AssessmentsPayload }) {
+  const t = useT();
   const ports = usePorts();
   const selected = data.selected;
   const [attempts, setAttempts] = useState(selected?.rules.attempts ?? 1);
@@ -243,7 +255,7 @@ function AssessmentsContent({ data }: { data: AssessmentsPayload }) {
                   </Field>
                 </div>
               </div>
-              <p className={styles.muted}>{selected.rules.aiRestriction}</p>
+              <p className={styles.muted}>{t(selected.rules.aiRestriction)}</p>
               <div className={styles.actions}>
                 <Button variant="primary" onClick={save} disabled={pending}>
                   {pending ? "Saving…" : "Save rules"}
@@ -259,8 +271,10 @@ function AssessmentsContent({ data }: { data: AssessmentsPayload }) {
             <Checklist items={selected?.validation ?? []} title="Before publishing" />
           </Card>
           <Card title="Answer-key policy">
-            <p className={styles.muted}>{selected?.preview.answersShown ? "Answers visible to this role." : "Answers remain hidden in this view."}</p>
-            <p className={styles.muted}>{data.notes.join(" ")}</p>
+            <p className={styles.muted}>
+              {selected?.preview.answersShown ? t("Answers visible to this role.") : t("Answers remain hidden in this view.")}
+            </p>
+            <p className={styles.muted}>{data.notes.map((note) => t(note)).join(" ")}</p>
           </Card>
         </div>
       </div>
@@ -279,13 +293,21 @@ export function AssignmentsScreen() {
 function AssignmentsScreenInner() {
   const params = useSearchParams();
   const { data, status, error, reload } = useScreenData("LR-08", { id: params.get("id") ?? undefined });
+  const [result, setResult] = useState<LearningMutationResult | null>(null);
   if (status === "loading") return <Loading label="Loading assignments" />;
   if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
-  return <AssignmentsContent data={data} />;
+  return <AssignmentsContent key={JSON.stringify(data.editor)} data={data} reload={reload} result={result} setResult={setResult} />;
 }
 
-function AssignmentsContent({ data }: { data: AssignmentsPayload }) {
+function AssignmentsContent({ data, reload, result, setResult }: {
+  data: AssignmentsPayload;
+  reload: () => void;
+  result: LearningMutationResult | null;
+  setResult: (result: LearningMutationResult | null) => void;
+}) {
+  const t = useT();
   const ports = usePorts();
+  const { isDemo } = useApp();
   const editor = data.editor;
   const [title, setTitle] = useState(editor?.title ?? "");
   const [instructions, setInstructions] = useState(editor?.instructions ?? "");
@@ -293,7 +315,6 @@ function AssignmentsContent({ data }: { data: AssignmentsPayload }) {
   const [feedbackMode, setFeedbackMode] = useState(editor?.feedbackMode ?? "");
   const [rubric, setRubric] = useState(editor?.rubric ?? []);
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<LearningMutationResult | null>(null);
   const total = rubric.reduce((sum, row) => sum + row.weight, 0);
   const weightsValid = Math.round(total * 100) / 100 === 100;
 
@@ -309,15 +330,18 @@ function AssignmentsContent({ data }: { data: AssignmentsPayload }) {
         dueAt: editor.dueAt,
         timezone: editor.timezone,
         latePolicy,
+        feedbackMode,
         rubric: rubric.map((row) => ({
+          id: row.id,
           criterion: row.criterion,
           weight: row.weight,
           levels: row.levels.map((level) => level.label),
         })),
       });
       setResult(response);
-    } catch {
-      setResult({ status: "blocked", message: "The assignment could not be saved." });
+      if (response.status === "saved" && !isDemo) reload();
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "The assignment could not be saved." });
     } finally {
       setPending(false);
     }
@@ -374,7 +398,13 @@ function AssignmentsContent({ data }: { data: AssignmentsPayload }) {
             <EmptyState title="No assignment selected" description="Select an assignment to edit it." />
           )}
         </Card>
-        <Card title="Rubric" description={`Weights total ${total}. ${weightsValid ? "Valid." : "Must equal 100."}`}>
+        <Card
+          title="Rubric"
+          description={t("Weights total {total}. {status}", {
+            total,
+            status: weightsValid ? t("Valid.") : t("Must equal 100."),
+          })}
+        >
           <ul className={styles.list}>
             {rubric.map((row, index) => (
               <li key={row.id} className={styles.listItem}>
@@ -424,9 +454,14 @@ function EvaluationScreenInner() {
 }
 
 function EvaluationContent({ data }: { data: EvaluationPayload }) {
+  const t = useT();
   const ports = usePorts();
   const detail = data.detail;
-  const [score, setScore] = useState(detail?.answers.reduce((sum, answer) => sum + (answer.awarded ?? 0), 0) ?? 0);
+  const [awards, setAwards] = useState<Record<string, number>>(() =>
+    Object.fromEntries((detail?.answers ?? []).map((answer) => [answer.questionId, answer.awarded ?? 0])),
+  );
+  const score =
+    detail?.answers.reduce((sum, answer) => sum + (awards[answer.questionId] ?? 0), 0) ?? 0;
   const [feedback, setFeedback] = useState(detail?.feedbackDraft ?? "");
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
@@ -440,6 +475,12 @@ function EvaluationContent({ data }: { data: EvaluationPayload }) {
       const response = await ports.actions.gradeSubmission({
         submissionId: detail.id,
         score,
+        answers: detail.answers
+          .filter((answer) => answer.awarded === null || awards[answer.questionId] !== answer.awarded)
+          .map((answer) => ({
+            questionId: answer.questionId,
+            awarded: awards[answer.questionId] ?? 0,
+          })),
         feedback,
         reason: reason.trim() || undefined,
       });
@@ -464,24 +505,24 @@ function EvaluationContent({ data }: { data: EvaluationPayload }) {
       <div className={styles.grid3}>
         <div className={styles.listItem}>
           <div className={styles.listBody}>
-            <span className={styles.listMeta}>Ungraded</span>
+            <span className={styles.listMeta}>{t("Ungraded")}</span>
             <span className={styles.listTitle}>{data.counts.ungraded}</span>
           </div>
         </div>
         <div className={styles.listItem}>
           <div className={styles.listBody}>
-            <span className={styles.listMeta}>In review</span>
+            <span className={styles.listMeta}>{t("In review")}</span>
             <span className={styles.listTitle}>{data.counts.inReview}</span>
           </div>
         </div>
         <div className={styles.listItem}>
           <div className={styles.listBody}>
-            <span className={styles.listMeta}>Incidents</span>
+            <span className={styles.listMeta}>{t("Incidents")}</span>
             <span className={styles.listTitle}>{data.counts.incidents}</span>
           </div>
         </div>
       </div>
-      <TableCard title="Queue" description={data.policies.join(" ")} table={data.table}>
+      <TableCard title="Queue" description={data.policies.map((p) => t(p)).join(" ")} table={data.table}>
         <DataTable table={data.table} />
       </TableCard>
       <div className={styles.twoCol}>
@@ -493,12 +534,33 @@ function EvaluationContent({ data }: { data: EvaluationPayload }) {
                 {detail.answers.map((answer) => (
                   <li key={answer.id} className={styles.listItem}>
                     <div className={styles.listBody}>
-                      <span className={styles.listTitle}>{answer.prompt}</span>
-                      <span className={styles.listMeta}>Answer: {answer.answer}</span>
-                      <span className={styles.answer}>Expected: {answer.correctAnswer}</span>
+                      <span className={styles.listTitle}>{t(answer.prompt)}</span>
+                      <span className={styles.listMeta}>{t("Answer")}: {t(answer.answer)}</span>
+                      <span className={styles.answer}>{t("Expected")}: {t(answer.correctAnswer)}</span>
                       <span className={styles.listMeta}>
-                        {answer.flagLabel} · {answer.awarded ?? "—"} / {answer.points}
+                        {t(answer.flagLabel)} · {answer.awarded ?? "—"} / {answer.points}
                       </span>
+                      <Field
+                        label={t("Awarded points")}
+                        htmlFor={`grade-award-${answer.questionId}`}
+                        required
+                        hint={t("Within the question maximum.")}
+                      >
+                        <Input
+                          id={`grade-award-${answer.questionId}`}
+                          type="number"
+                          min={0}
+                          max={answer.points}
+                          value={awards[answer.questionId] ?? 0}
+                          onChange={(event) =>
+                            setAwards((current) => ({
+                              ...current,
+                              [answer.questionId]: Number(event.target.value),
+                            }))
+                          }
+                          disabled={Boolean(data.gradeDisabledReason)}
+                        />
+                      </Field>
                     </div>
                   </li>
                 ))}
@@ -510,17 +572,11 @@ function EvaluationContent({ data }: { data: EvaluationPayload }) {
         </Card>
         <Card title="Record a grade" description={detail ? detail.reviewPolicy : undefined}>
           <div className={styles.stack}>
-            <Field label="Score" htmlFor="grade-score" required hint="Between 0 and 100.">
-              <Input
-                id="grade-score"
-                type="number"
-                min={0}
-                max={100}
-                value={score}
-                onChange={(event) => setScore(Number(event.target.value))}
-                disabled={!detail}
-              />
-            </Field>
+            <p className={styles.muted}>
+              {detail
+                ? t("Recorded total: {score} / {points}", { score, points: detail.totalPoints })
+                : ""}
+            </p>
             <Field label="Feedback" htmlFor="grade-feedback">
               <Textarea
                 id="grade-feedback"
@@ -536,7 +592,7 @@ function EvaluationContent({ data }: { data: EvaluationPayload }) {
               </Field>
             ) : null}
             {data.gradeDisabledReason ? <Alert tone="warning">{data.gradeDisabledReason}</Alert> : null}
-            <p className={styles.muted}>{detail ? `Total points: ${detail.totalPoints}` : ""}</p>
+            <p className={styles.muted}>{detail ? t("Total points: {points}", { points: detail.totalPoints }) : ""}</p>
             <div className={styles.actions}>
               <Button variant="primary" onClick={submit} disabled={pending || !detail || Boolean(data.gradeDisabledReason)}>
                 {pending ? "Recording…" : "Record grade"}
@@ -557,6 +613,7 @@ export function GradebookScreen() {
 }
 
 function GradebookContent({ data, reload }: { data: GradebookPayload; reload: () => void }) {
+  const t = useT();
   const ports = usePorts();
   const [reason, setReason] = useState("");
   const [assessmentId, setAssessmentId] = useState(data.assessments[0]?.id ?? "");
@@ -594,13 +651,13 @@ function GradebookContent({ data, reload }: { data: GradebookPayload; reload: ()
         {Object.entries(data.summary).map(([key, value]) => (
           <div key={key} className={styles.listItem}>
             <div className={styles.listBody}>
-              <span className={styles.listMeta}>{key.replaceAll("_", " ")}</span>
+              <span className={styles.listMeta}>{t(key.replaceAll("_", " "))}</span>
               <span className={styles.listTitle}>{value}</span>
             </div>
           </div>
         ))}
       </div>
-      <TableCard title="Matrix" description={data.statusLegend.map((entry) => `${entry.label}: ${entry.meaning}`).join(" · ")} table={data.table}>
+      <TableCard title="Matrix" description={data.statusLegend.map((entry) => `${t(entry.label)}: ${t(entry.meaning)}`).join(" · ")} table={data.table}>
         <DataTable table={data.table} />
       </TableCard>
       <div className={styles.twoCol}>
@@ -609,7 +666,7 @@ function GradebookContent({ data, reload }: { data: GradebookPayload; reload: ()
             <ul className={styles.list}>
               {data.publish.requirements.map((requirement) => (
                 <li key={requirement} className={styles.listMeta}>
-                  {requirement}
+                  {t(requirement)}
                 </li>
               ))}
             </ul>
@@ -636,14 +693,14 @@ function GradebookContent({ data, reload }: { data: GradebookPayload; reload: ()
         <div className={styles.stack}>
           <Card title="Incidents">
             {data.incidents.length === 0 ? (
-              <p className={styles.muted}>No incidents in this scope.</p>
+              <p className={styles.muted}>{t("No incidents in this scope.")}</p>
             ) : (
               <ul className={styles.list}>
                 {data.incidents.map((incident) => (
                   <li key={incident.id} className={styles.listItem}>
                     <div className={styles.listBody}>
                       <span className={styles.listTitle}>{incident.learnerName}</span>
-                      <span className={styles.listMeta}>{incident.detail}</span>
+                      <span className={styles.listMeta}>{t(incident.detail)}</span>
                     </div>
                   </li>
                 ))}
@@ -654,7 +711,7 @@ function GradebookContent({ data, reload }: { data: GradebookPayload; reload: ()
             <ul className={styles.timeline}>
               {data.history.map((event) => (
                 <li key={event.id} className={styles.timelineItem}>
-                  <span className={styles.listTitle}>{event.action}</span>
+                  <span className={styles.listTitle}>{t(event.action)}</span>
                   <span className={styles.listMeta}>
                     {event.actor} · {event.at}
                   </span>
@@ -676,24 +733,63 @@ export function CalendarScreen() {
 }
 
 function CalendarContent({ data }: { data: CalendarPayload }) {
+  const t = useT();
+  const { isDemo } = useApp();
   const ports = usePorts();
-  const [subject, setSubject] = useState(data.announcement.subject);
-  const [body, setBody] = useState(data.announcement.body);
-  const [audience, setAudience] = useState(data.announcement.audience);
-  const [scheduledAt, setScheduledAt] = useState(data.announcement.scheduledAt);
-  const [pending, setPending] = useState(false);
+  const draft = data.announcement;
+  const [subject, setSubject] = useState(draft.subject);
+  const [body, setBody] = useState(draft.body);
+  const [audience, setAudience] = useState(draft.audience);
+  const [scheduledAt, setScheduledAt] = useState(draft.scheduledAt);
+  const [saved, setSaved] = useState(draft.id ? {
+    id: draft.id, subject: draft.subject, body: draft.body, audience: draft.audience, scheduledAt: draft.scheduledAt,
+  } : null);
+  const [pending, setPending] = useState<"save" | "publish" | null>(null);
   const [result, setResult] = useState<LearningMutationResult | null>(null);
+  const selectedAudience = draft.audienceOptions.find((option) => option.value === audience);
+  const publishReason = saved?.scheduledAt
+    ? "Save an unscheduled draft to publish it here."
+    : !saved || saved.subject !== subject || saved.body !== body || saved.audience !== audience
+      ? "Save the current draft before publishing."
+      : undefined;
 
   const save = async () => {
-    setPending(true);
+    if (pending) return;
+    setPending("save");
     setResult(null);
     try {
-      const response = await ports.actions.saveAnnouncement({ subject, body, audience, scheduledAt });
+      const response = await ports.actions.saveAnnouncement({
+        tenantSlug: data.scope.slug, subject, body, audience, scheduledAt: isDemo ? scheduledAt : undefined,
+      });
+      if (response.status === "saved" && response.requestId) {
+        setSaved({ id: response.requestId, subject, body, audience, scheduledAt: "" });
+        setScheduledAt("");
+      }
       setResult(response);
-    } catch {
-      setResult({ status: "blocked", message: "The announcement draft could not be saved." });
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "The announcement draft could not be saved." });
     } finally {
-      setPending(false);
+      setPending(null);
+    }
+  };
+
+  const publish = async () => {
+    if (isDemo || !saved || publishReason || pending) return;
+    setPending("publish");
+    setResult(null);
+    try {
+      const response = await ports.actions.publishAnnouncement({ tenantSlug: data.scope.slug, announcementId: saved.id });
+      if (response.status === "published") {
+        setSaved(null);
+        setSubject("");
+        setBody("");
+        setScheduledAt("");
+      }
+      setResult(response);
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "Publication could not be confirmed. Reload to check the draft before trying again." });
+    } finally {
+      setPending(null);
     }
   };
 
@@ -702,13 +798,18 @@ function CalendarContent({ data }: { data: CalendarPayload }) {
       <PageHeader
         eyebrow="Learning"
         title="Calendar & announcements"
-        description="Sessions and deadlines in your branch. Announcements are saved as drafts; this demo sends nothing."
+        description={isDemo
+          ? "Sessions and deadlines in your branch. Announcements are saved as drafts; this demo sends nothing."
+          : "View learning events and draft announcements for your workspace."}
       />
       <ScopeBar scope={data.scope} />
       <NoticeList notices={data.notices} />
       <ResultAlert result={result} onDismiss={() => setResult(null)} />
       <div className={styles.twoCol}>
         <Card title="Agenda" description={data.timezoneNote}>
+          {data.agenda.length === 0 ? (
+            <EmptyState icon="calendar" title="No calendar events" description="Scheduled assessments and assignment deadlines appear here." />
+          ) : null}
           <div className={styles.agenda}>
             {data.agenda.map((day) => (
               <div key={day.date} className={styles.agendaDay}>
@@ -731,42 +832,67 @@ function CalendarContent({ data }: { data: CalendarPayload }) {
             ))}
           </div>
         </Card>
-        <Card title="Announcement draft" description={data.announcement.sendDisabledReason}>
-          <div className={styles.stack}>
-            <Field label="Subject" htmlFor="announcement-subject" required>
-              <Input id="announcement-subject" value={subject} onChange={(event) => setSubject(event.target.value)} />
-            </Field>
-            <Field label="Audience" htmlFor="announcement-audience">
-              <Select id="announcement-audience" value={audience} onChange={(event) => setAudience(event.target.value)}>
-                {data.announcement.audienceOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} ({option.recipientCount})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Message" htmlFor="announcement-body" required>
-              <Textarea id="announcement-body" value={body} onChange={(event) => setBody(event.target.value)} rows={4} />
-            </Field>
-            <Field label="Scheduled for" htmlFor="announcement-schedule">
-              <Input
-                id="announcement-schedule"
-                type="datetime-local"
-                value={scheduledAt}
-                onChange={(event) => setScheduledAt(event.target.value)}
-              />
-            </Field>
-            <p className={styles.muted}>
-              Preview: {data.announcement.preview.subject} · {data.announcement.preview.audienceLabel} ·{" "}
-              {data.announcement.preview.recipientCount} recipients · {data.announcement.preview.sendState.replace("_", " ")}
-            </p>
-            <div className={styles.actions}>
-              <Button variant="primary" onClick={save} disabled={pending}>
-                {pending ? "Saving…" : "Save draft"}
-              </Button>
-            </div>
-          </div>
-        </Card>
+        {draft.canAuthor ? (
+          <Card title="Announcement draft" description={draft.sendDisabledReason}>
+            <form className={styles.stack} onSubmit={(event) => { event.preventDefault(); void save(); }}>
+              <Field label="Subject" htmlFor="announcement-subject" required>
+                <Input id="announcement-subject" value={subject} onChange={(event) => setSubject(event.target.value)} disabled={Boolean(pending)} />
+              </Field>
+              <Field label="Audience" htmlFor="announcement-audience">
+                <Select id="announcement-audience" value={audience} onChange={(event) => setAudience(event.target.value)} disabled={Boolean(pending)}>
+                  {draft.audienceOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {t(option.label)} ({option.recipientCount})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Message" htmlFor="announcement-body" required>
+                <Textarea id="announcement-body" value={body} onChange={(event) => setBody(event.target.value)} rows={4} disabled={Boolean(pending)} />
+              </Field>
+              <Field label="Scheduled for" htmlFor="announcement-schedule">
+                <Input
+                  id="announcement-schedule"
+                  type="datetime-local"
+                  value={isDemo ? scheduledAt : scheduledAt.slice(0, 16)}
+                  disabled={!isDemo || Boolean(pending)}
+                  onChange={(event) => setScheduledAt(event.target.value)}
+                />
+              </Field>
+              {isDemo ? (
+                <p className={styles.muted}>
+                  {t("Preview: {subject} · {audience} · {count} recipients · {state}", {
+                    subject: draft.preview.subject,
+                    audience: t(draft.preview.audienceLabel),
+                    count: draft.preview.recipientCount,
+                    state: t(draft.preview.sendState.replace("_", " ")),
+                  })}
+                </p>
+              ) : selectedAudience && subject.trim() ? (
+                <p className={`${styles.muted} ${styles.announcementPreview}`}>
+                  {t(selectedAudience.recipientCount === 1
+                    ? "Preview: {subject} · {audience} · {count} eligible member"
+                    : "Preview: {subject} · {audience} · {count} eligible members", {
+                    subject: subject.trim(),
+                    audience: t(selectedAudience.label),
+                    count: selectedAudience.recipientCount,
+                  })}
+                </p>
+              ) : null}
+              <div className={styles.actions}>
+                <Button type="submit" variant="primary" disabled={Boolean(pending)}>
+                  {pending === "save" ? "Saving…" : "Save draft"}
+                </Button>
+                {!isDemo ? (
+                  <Button onClick={publish} disabledReason={publishReason} loading={Boolean(pending)}>
+                    Publish in-app
+                  </Button>
+                ) : null}
+              </div>
+              {!isDemo && publishReason ? <p className={styles.muted}>{t(publishReason)}</p> : null}
+            </form>
+          </Card>
+        ) : null}
       </div>
       <Card title="Events">
         <ul className={styles.list}>
@@ -800,26 +926,38 @@ function MediaScreenInner() {
   const { data, status, error, reload } = useScreenData("LR-12", { id: params.get("id") ?? undefined });
   if (status === "loading") return <Loading label="Loading media library" />;
   if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
-  return <MediaContent data={data} />;
+  return <MediaContent key={data.scope.slug} data={data} />;
 }
 
 function MediaContent({ data }: { data: MediaPayload }) {
-  const ports = usePorts();
+  const t = useT();
+  const { ports, isDemo, scopeKey } = useApp();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const activeUpload = useRef<AbortController | null>(null);
+  useEffect(() => () => activeUpload.current?.abort(), [scopeKey]);
   const [fileName, setFileName] = useState("");
   const [sizeMb, setSizeMb] = useState(120);
   const [kind, setKind] = useState<"video" | "audio" | "image" | "pdf">("video");
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<LearningMutationResult | null>(null);
 
-  const upload = async () => {
+  const upload = async (file?: File) => {
+    if (activeUpload.current || (!isDemo && !file)) return;
+    const controller = new AbortController();
+    activeUpload.current = controller;
     setPending(true);
     setResult(null);
     try {
-      const response = await ports.actions.requestMediaUpload({ fileName, sizeMb, kind });
-      setResult(response);
-    } catch {
-      setResult({ status: "blocked", message: "The upload could not be queued." });
+      const response = await ports.actions.requestMediaUpload(file
+        ? { file, tenantSlug: data.scope.slug, kind, signal: controller.signal }
+        : { fileName, sizeMb, kind });
+      if (!controller.signal.aborted) setResult(response);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setResult({ status: "blocked", message: !isDemo && isPortError(error) ? error.message : "The upload could not be queued." });
+      }
     } finally {
+      activeUpload.current = null;
       setPending(false);
     }
   };
@@ -836,12 +974,12 @@ function MediaContent({ data }: { data: MediaPayload }) {
       <ResultAlert result={result} onDismiss={() => setResult(null)} />
       <Card title="Storage quota">
         <div className={styles.progressTrack}>
-          <Progress value={data.quota.percent} label={`${data.quota.usedLabel} of ${data.quota.limitLabel}`} />
+          <Progress value={data.quota.percent} label={t("{used} of {limit}", { used: data.quota.usedLabel, limit: data.quota.limitLabel })} />
           <Badge tone={data.quota.tone}>
             {data.quota.usedLabel} / {data.quota.limitLabel}
           </Badge>
         </div>
-        <p className={styles.muted}>{data.quota.note}</p>
+        <p className={styles.muted}>{t(data.quota.note)}</p>
       </Card>
       <TableCard title="Assets" table={data.table}>
         <DataTable table={data.table} />
@@ -855,7 +993,7 @@ function MediaContent({ data }: { data: MediaPayload }) {
                 <Badge tone="neutral">{data.selected.asset.kindLabel}</Badge>
                 <Badge tone="info">{data.selected.asset.branchLabel}</Badge>
               </div>
-              <p className={styles.muted}>{data.selected.detailNote}</p>
+              <p className={styles.muted}>{t(data.selected.detailNote)}</p>
               <ol className={styles.stepper}>
                 {data.selected.steps.map((step, index) => (
                   <li key={`${step.label}-${index}`} className={styles.step} data-state={step.state}>
@@ -863,13 +1001,13 @@ function MediaContent({ data }: { data: MediaPayload }) {
                       {step.state === "done" ? "✓" : index + 1}
                     </span>
                     <span className={styles.stepBody}>
-                      <span className={styles.stepLabel}>{step.label}</span>
-                      {step.detail ? <span className={styles.stepDetail}>{step.detail}</span> : null}
+                      <span className={styles.stepLabel}>{t(step.label)}</span>
+                      {step.detail ? <span className={styles.stepDetail}>{t(step.detail)}</span> : null}
                     </span>
                   </li>
                 ))}
               </ol>
-              <p className={styles.muted}>{data.selected.retryDisabledReason}</p>
+              <p className={styles.muted}>{t(data.selected.retryDisabledReason)}</p>
             </div>
           ) : (
             <EmptyState title="No asset selected" description="Select an asset to inspect its processing state." />
@@ -878,10 +1016,10 @@ function MediaContent({ data }: { data: MediaPayload }) {
         <Card title="Queue an upload" description={data.upload.disabledReason}>
           <div className={styles.stack}>
             <Field label="File name" htmlFor="media-name" required>
-              <Input id="media-name" value={fileName} onChange={(event) => setFileName(event.target.value)} />
+              <Input id="media-name" value={fileName} readOnly={!isDemo} onChange={(event) => setFileName(event.target.value)} />
             </Field>
             <Field label="Size (MB)" htmlFor="media-size" required>
-              <Input id="media-size" type="number" min={1} value={sizeMb} onChange={(event) => setSizeMb(Number(event.target.value))} />
+              <Input id="media-size" type="number" min={isDemo ? 1 : undefined} value={isDemo || fileName ? sizeMb : ""} readOnly={!isDemo} onChange={(event) => setSizeMb(Number(event.target.value))} />
             </Field>
             <Field label="Kind" htmlFor="media-kind">
               <Select id="media-kind" value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
@@ -902,7 +1040,25 @@ function MediaContent({ data }: { data: MediaPayload }) {
               ))}
             </ul>
             <div className={styles.actions}>
-              <Button variant="primary" onClick={upload} disabled={pending || Boolean(data.upload.disabledReason)}>
+              {!isDemo && (
+                <input
+                  ref={fileInput}
+                  type="file"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (!file) return;
+                    setFileName(file.name);
+                    setSizeMb(file.size / (2 ** 20));
+                    void upload(file);
+                  }}
+                />
+              )}
+              <Button variant="primary" onClick={() => {
+                if (isDemo) void upload();
+                else fileInput.current?.click();
+              }} disabled={pending || Boolean(data.upload.disabledReason)}>
                 {pending ? "Queueing…" : "Queue upload"}
               </Button>
             </div>
@@ -930,7 +1086,8 @@ function CertificatesScreenInner() {
 }
 
 function CertificatesContent({ data }: { data: CertificatesPayload }) {
-  const ports = usePorts();
+  const t = useT();
+  const { ports, isDemo } = useApp();
   const [intent, setIntent] = useState<"issue" | "revoke">("issue");
   const [certificateId, setCertificateId] = useState(
     data.rows.find((row) => row.eligibility === "eligible")?.id ?? data.rows[0]?.id ?? "",
@@ -943,10 +1100,12 @@ function CertificatesContent({ data }: { data: CertificatesPayload }) {
     setPending(true);
     setResult(null);
     try {
-      const response = await ports.actions.issueCertificate({ certificateId, intent, reason });
+      const response = await ports.actions.issueCertificate({
+        certificateId, intent, reason, ...(!isDemo ? { tenantSlug: data.scope.slug } : {}),
+      });
       setResult(response);
-    } catch {
-      setResult({ status: "blocked", message: "The certificate change could not be recorded." });
+    } catch (error) {
+      setResult({ status: "blocked", message: !isDemo && isPortError(error) ? error.message : "The certificate change could not be recorded." });
     } finally {
       setPending(false);
     }
@@ -965,7 +1124,7 @@ function CertificatesContent({ data }: { data: CertificatesPayload }) {
         {Object.entries(data.counts).map(([key, value]) => (
           <div key={key} className={styles.listItem}>
             <div className={styles.listBody}>
-              <span className={styles.listMeta}>{key.replaceAll("_", " ")}</span>
+              <span className={styles.listMeta}>{t(key.replaceAll("_", " "))}</span>
               <span className={styles.listTitle}>{value}</span>
             </div>
           </div>
@@ -1002,7 +1161,7 @@ function CertificatesContent({ data }: { data: CertificatesPayload }) {
                       value={row.id}
                       disabled={intent === "issue" ? row.eligibility !== "eligible" : row.eligibility !== "issued"}
                     >
-                      {row.learnerName} — {row.eligibilityLabel}
+                      {row.learnerName} · {row.eligibilityLabel}
                     </option>
                   ))}
                 </Select>
@@ -1040,11 +1199,12 @@ export function TeachOverviewScreen() {
 }
 
 function TeachOverviewContent({ data }: { data: TeachOverviewPayload }) {
+  const t = useT();
   return (
     <div className={styles.page}>
       <PageHeader
         title={data.greeting}
-        description={`${data.scope.tenantName} · ${data.scope.branchLabel} · ${data.period.label}`}
+        description={`${data.scope.tenantName} · ${t(data.scope.branchLabel)} · ${t(data.period.label)}`}
       />
       <Metrics metrics={data.metrics} />
       <div className={styles.grid2}>
@@ -1061,16 +1221,16 @@ function TeachOverviewContent({ data }: { data: TeachOverviewPayload }) {
             }
           >
             {queue.items.length === 0 ? (
-              <p className={styles.muted}>{queue.emptyText}</p>
+              <p className={styles.muted}>{t(queue.emptyText)}</p>
             ) : (
               <ul className={styles.list}>
                 {queue.items.map((item) => (
                   <li key={item.id} className={styles.listItem}>
                     <div className={styles.listBody}>
-                      <span className={styles.listTitle}>{item.title}</span>
+                      <span className={styles.listTitle}>{t(item.title)}</span>
                       <span className={styles.listMeta}>
-                        {item.meta}
-                        {item.due ? ` · ${item.due}` : ""}
+                        {t(item.meta)}
+                        {item.due ? ` · ${t(item.due)}` : ""}
                       </span>
                     </div>
                     {item.href && item.actionLabel ? (
@@ -1107,7 +1267,7 @@ function TeachOverviewContent({ data }: { data: TeachOverviewPayload }) {
           </ul>
         </Card>
       </div>
-      {data.notes.length > 0 ? <p className={styles.muted}>{data.notes.join(" · ")}</p> : null}
+      {data.notes.length > 0 ? <p className={styles.muted}>{data.notes.map((note) => t(note)).join(" · ")}</p> : null}
     </div>
   );
 }

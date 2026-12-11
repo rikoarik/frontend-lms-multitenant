@@ -710,6 +710,7 @@ export function buildLearnerAssignment(ctx: LearnerContextInput, assignmentId: s
       feedback: mapped.state === "returned" ? "Good specificity. Add the agreed follow-up date." : null,
       gradeLabel: mapped.state === "returned" ? "Pending regrade" : null,
     },
+    submissionText: "",
     state: mapped.state,
     stateLabel: mapped.label,
     tone: mapped.tone,

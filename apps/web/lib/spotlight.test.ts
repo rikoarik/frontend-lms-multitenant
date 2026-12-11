@@ -95,6 +95,20 @@ describe("spotlight search index and filtering", () => {
     expect(new Set(navHrefs).size).toBe(navHrefs.length);
   });
 
+  it("does not offer a demo-only teacher attendance grant in live Spotlight", () => {
+    const school = TENANTS.find((tenant) => tenant.preset === "school");
+    if (!school) throw new Error("school fixture missing");
+    const teacher = buildMembership(school, ["instructor"], ["teach"]);
+    const activeMembership = { ...teacher, modules: ["learning"] };
+    const session = makeSession({ memberships: [activeMembership], activeTenantId: school.id, mode: "teach" });
+    const itemsFor = (isDemo: boolean) => buildSpotlightItems({
+      session, activeMembership, variant: "tenant", pathname: `/t/${school.slug}/teach`,
+      locale: "en", collapsed: false, isDemo,
+    });
+    expect(itemsFor(false).some((item) => item.label === "Attendance")).toBe(false);
+    expect(itemsFor(true).some((item) => item.label === "Attendance")).toBe(true);
+  });
+
   it("supports bilingual keyword matching and ranks direct label matches first", () => {
     const session = makeSession();
     const activeMembership = session.memberships[0]!;

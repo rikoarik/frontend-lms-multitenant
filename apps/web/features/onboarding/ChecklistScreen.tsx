@@ -8,6 +8,7 @@ import { Badge, ButtonLink, Progress } from "@/components/ui/controls";
 import { Card, PageHeader } from "@/components/ui/layout";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
 import { Checklist } from "@/components/ui/feedback";
+import { useT } from "@/lib/i18n/provider";
 import styles from "./onboarding.module.css";
 
 export function ChecklistScreen() {
@@ -20,6 +21,7 @@ export function ChecklistScreen() {
 }
 
 function ChecklistContent({ data }: { data: ActivationChecklistPayload }) {
+  const t = useT();
   const ports = usePorts();
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -54,7 +56,7 @@ function ChecklistContent({ data }: { data: ActivationChecklistPayload }) {
       <PageHeader
         eyebrow="Activation"
         title="Get this workspace ready"
-        description="Checklist progress is derived from real source records in production. Here it is a deterministic mock and never blocks access by itself."
+        description="Steps are derived from this workspace’s real records: branding, branches, enabled modules and the plan. Ticking an item by hand is not supported because progress has a single source of truth."
         actions={
           <ButtonLink href={data.nextAction.href} variant="primary" iconAfter="arrow-right">
             {data.nextAction.label}
@@ -63,7 +65,7 @@ function ChecklistContent({ data }: { data: ActivationChecklistPayload }) {
         meta={
           <>
             <Badge tone={percent === 100 ? "success" : "warning"}>
-              {done} of {total} complete
+              {t("{done} of {total} complete", { done, total })}
             </Badge>
             <span>{percent}%</span>
           </>
@@ -78,14 +80,14 @@ function ChecklistContent({ data }: { data: ActivationChecklistPayload }) {
           valueLabel={`${done} / ${total}`}
           tone={percent === 100 ? "success" : "accent"}
         />
-        {message ? <p className={styles.text} role="status">{message}</p> : null}
+        {message ? <p className={styles.text} role="status">{t(message)}</p> : null}
       </Card>
 
       {data.blockers.length > 0 ? (
         <Alert tone="warning" title="Known blocker">
           <ul className={styles.requirements}>
             {data.blockers.map((blocker) => (
-              <li key={blocker}>{blocker}</li>
+              <li key={blocker}>{t(blocker)}</li>
             ))}
           </ul>
         </Alert>
@@ -98,14 +100,14 @@ function ChecklistContent({ data }: { data: ActivationChecklistPayload }) {
             <Card
               key={section.id}
               title={section.title}
-              description={`${sectionDone} of ${section.items.length} complete`}
+              description={t("{done} of {total} complete", { done: sectionDone, total: section.items.length })}
               action={
                 <Badge tone={sectionDone === section.items.length ? "success" : "neutral"}>
                   {sectionDone}/{section.items.length}
                 </Badge>
               }
             >
-              <Checklist items={section.items} onToggle={(id) => void toggle(id)} disabled={busy !== null} />
+              <Checklist items={section.items} onToggle={(id) => void toggle(id)} busyId={busy} />
             </Card>
           );
         })}

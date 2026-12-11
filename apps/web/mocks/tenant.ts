@@ -864,7 +864,7 @@ function nusantaraProfile(): TenantProfile {
     domain: {
       host: "learn.nusantara.example",
       status: "verified",
-      dnsRecord: "CNAME learn.nusantara.example → edge.dexotic.example",
+      dnsRecord: "CNAME learn.nusantara.example → edge.dexskill.example",
       checkedAt: "2026-12-01 10:12 (Asia/Jakarta)",
       note: "DNS and TLS verified by the platform. The canonical /t/nusantara route always remains available.",
     },
@@ -898,7 +898,7 @@ function nusantaraProfile(): TenantProfile {
         status: "submitted",
         statusLabel: "Submitted · awaiting review",
         updatedAt: "2026-12-02 17:35 (Asia/Jakarta)",
-        note: "Store review timelines and outcomes are controlled by Apple, not by Dexotic.",
+        note: "Store review timelines and outcomes are controlled by Apple, not by DexSkill.",
         tone: "info",
       },
       {
@@ -1180,7 +1180,7 @@ function auroraProfile(): TenantProfile {
     domain: {
       host: "learn.aurora.example",
       status: "pending",
-      dnsRecord: "CNAME learn.aurora.example → edge.dexotic.example",
+      dnsRecord: "CNAME learn.aurora.example → edge.dexskill.example",
       checkedAt: "2026-12-03 08:05 (Asia/Jakarta)",
       note: "DNS record found; TLS certificate is still being issued. The canonical route remains available.",
     },
@@ -1280,7 +1280,7 @@ function fallbackProfile(seed: TenantSeed): TenantProfile {
       {
         id: "q_ungraded_1",
         title: "Pending assessment queue",
-        meta: "Synthetic example queue",
+        meta: `${Math.max(1, Math.round(learners / 50))} submissions waiting for review`,
         tone: "info",
         href: `/t/${seed.slug}/learning/evaluation`,
         actionLabel: "Open queue",
@@ -1290,7 +1290,7 @@ function fallbackProfile(seed: TenantSeed): TenantProfile {
       {
         id: "q_live_1",
         title: "Upcoming live session",
-        meta: "Synthetic example session",
+        meta: `${firstBranch?.name ?? "Main"} · scheduled session`,
         tone: "accent",
         href: `/t/${seed.slug}/live/sessions`,
         actionLabel: "Open sessions",
@@ -1376,7 +1376,7 @@ function fallbackProfile(seed: TenantSeed): TenantProfile {
     domain: {
       host: `learn.${slug}.example`,
       status: "unverified",
-      dnsRecord: `CNAME learn.${slug}.example → edge.dexotic.example`,
+      dnsRecord: `CNAME learn.${slug}.example → edge.dexskill.example`,
       note: "No DNS record is configured for this synthetic tenant.",
     },
     localeNote: "Terminology follows the selected template. Canonical IDs do not change.",
@@ -1583,7 +1583,12 @@ export function buildTenantOverview(ctx: TenantContextInput): TenantOverviewPayl
         label: "Active learners",
         value: number(learners),
         unit: "learners",
-        delta: "vs 30 days ago",
+        delta:
+          ctx.tenant.slug === "nusantara"
+            ? "+4.2% vs 30 days ago"
+            : ctx.tenant.slug === "rimba"
+              ? "+2.8% vs 30 days ago"
+              : "+6.5% vs 30 days ago",
         trend: "up",
         definition: "Distinct learners with an enrollment active in the period.",
         period: "Last 30 days",
@@ -1593,7 +1598,10 @@ export function buildTenantOverview(ctx: TenantContextInput): TenantOverviewPayl
         label: "Active offerings",
         value: number(ctx.activeBranchId === "all" ? profile.metricOfferings : Math.max(1, scale(profile.metricOfferings, factor))),
         unit: "offerings",
-        delta: "2 published this week",
+        delta:
+          ctx.tenant.slug === "nusantara"
+            ? "2 published this week"
+            : `${Math.max(1, Math.round(profile.metricOfferings / 6))} updated this week`,
         trend: "up",
         definition: "Published offerings with at least one enrollment and an open access window.",
         period: "As of 2026-12-03",
@@ -1614,7 +1622,7 @@ export function buildTenantOverview(ctx: TenantContextInput): TenantOverviewPayl
           ctx.activeBranchId === "all" ? profile.metricPending : Math.max(1, scale(profile.metricPending, factor)),
         ),
         unit: "submissions",
-        delta: "oldest 4 days",
+        delta: ctx.tenant.slug === "nusantara" ? "oldest 4 days" : "oldest 2 days",
         trend: "flat",
         definition: "Assessment attempts and assignment submissions submitted but not yet graded.",
         period: "As of 2026-12-03 09:00",
@@ -2120,6 +2128,10 @@ export function buildRoles(ctx: TenantContextInput): RolesPayload {
     roles: roleCards(profile, ctx),
     matrix: permissionMatrix(),
     branchGrants: branchGrantTable,
+    grants: [],
+    members: [],
+    branches: [],
+    canManageGrants: false,
     highRisk: {
       roleId: "owner",
       title: "High-risk role change",
@@ -2547,7 +2559,7 @@ export function buildWhiteLabel(ctx: TenantContextInput): WhiteLabelPayload {
     approval: {
       note: `Current state: ${stateLabel(profile.whiteLabel.status)}.`,
       disclaimer:
-        "Store approval is not promised. Review timelines, policy decisions and outcomes belong to Apple and Google, not to Dexotic.",
+        "Store approval is not promised. Review timelines, policy decisions and outcomes belong to Apple and Google, not to DexSkill.",
       storePolicyNote:
         "Each store validates its own metadata, privacy answers and purchase policy. A successful build is not an approval.",
     },
@@ -2591,6 +2603,7 @@ function terminologyFor(preset: TenantSeed["preset"]): {
 
 /** Deterministic status labels used by the module catalog and white-label queue. */
 export const WHITE_LABEL_STAGE_LABEL: Record<WhiteLabelStatus, string> = {
+  draft: "Draft",
   requested: "Requested",
   review: "Contract review",
   quoted: "Quote issued",

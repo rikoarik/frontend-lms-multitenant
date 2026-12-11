@@ -13,6 +13,7 @@ import type {
   AssignmentInput,
   BranchInput,
   BrandingInput,
+  BrandingSaveResult,
   CertificateInput,
   ChecklistItemVM,
   CheckoutInput,
@@ -339,13 +340,29 @@ function currentSession(store: Store): SessionVM {
   };
 }
 
-/** Deterministic "empty" scenario: collection fields become empty without inventing values. */
-function emptyify<T>(value: T): T {
-  if (Array.isArray(value)) return [] as T;
+/**
+ * Deterministic "empty" scenario: data collections become empty without inventing values.
+ *
+ * Structural keys are not collection data: `columns` is the table schema, and `formats`,
+ * `reportReasons`, `steps` and `requirements` are fixed enumerations the screen needs to stay
+ * operable. Emptying them produced invalid markup (`colSpan={0}`) and dead forms, so they are
+ * preserved while their row/record counterparts still go empty.
+ */
+const STRUCTURAL_KEYS = new Set([
+  "columns",
+  "formats",
+  "reportReasons",
+  "steps",
+  "requirements",
+  "providers",
+]);
+
+function emptyify<T>(value: T, key?: string): T {
+  if (Array.isArray(value)) return (key && STRUCTURAL_KEYS.has(key) ? value : []) as T;
   if (value && typeof value === "object") {
     const output: Record<string, unknown> = {};
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-      output[key] = emptyify(child);
+    for (const [childKey, child] of Object.entries(value as Record<string, unknown>)) {
+      output[childKey] = emptyify(child, childKey);
     }
     return output as T;
   }
@@ -388,7 +405,7 @@ function buildChecklist(store: Store) {
     completion: { done: items.filter((item) => item.state === "done").length, total: items.length },
     sections,
     nextAction: { label: "Publish your first offering", href: "/t/nusantara/learning/offerings" },
-    blockers: ["Add a second branch before enabling multi-branch reports."],
+    blockers: ["Publish your first offering before opening pilot learner enrollment."],
   };
 }
 
@@ -909,9 +926,17 @@ export function createDemoRuntime(): AppRuntime {
           }
         }
         if (LIVE_SCREENS.has(screen)) {
-          assertLiveAccess(screen, activeRoles(store));
+          const roles = activeRoles(store);
+          assertLiveAccess(screen, roles);
           const ctx = liveContext(store);
           const id = query?.id ?? "lv_algebra_01";
+          // Demo-only presence signal: opening the room is the "joined live" state, the same way
+          // opening LE-06 is the "attempt in progress" state. It lets FE07 derive the live
+          // restriction; the authoritative gate still belongs to the server.
+          if (roles.includes("learner")) {
+            if (screen === "LV-03") store.activeRooms.add(learnerSessionKey(store));
+            else store.activeRooms.delete(learnerSessionKey(store));
+          }
           switch (screen) {
             case "LV-01":
               return buildLiveSessions(ctx, { id: query?.id });
@@ -1168,6 +1193,9 @@ export function createDemoRuntime(): AppRuntime {
         return { status: "ok" as const, redirectTo: signInRedirect(currentSession(store)) };
       }),
 
+    registerAccount: async () => { throw new PortError("unavailable", "Registration is not available in demo mode."); },
+    requestEmailVerification: async () => { throw new PortError("unavailable", "Email verification is not available in demo mode."); },
+    confirmEmailVerification: async () => { throw new PortError("unavailable", "Email verification is not available in demo mode."); },
     requestPasswordReset: async (input: { email: string }) =>
       act(() => ({
         status: "sent_generic" as const,
@@ -1223,6 +1251,46 @@ export function createDemoRuntime(): AppRuntime {
         };
         return { status: "queued" as const, message: "Export queued. In production this is delivered by the backend." };
       }),
+
+    verifyPrivacyRequest: async () => ({
+      status: "blocked" as const,
+      message: "Privacy verification runs on the server in the live workspace; it is unavailable in this demo.",
+    }),
+
+    executePrivacyRequest: async () => ({
+      status: "blocked" as const,
+      message: "Export execution runs on the server in the live workspace; it is unavailable in this demo.",
+    }),
+
+    createLegalHold: async () => ({
+      status: "blocked" as const,
+      message: "Legal holds run on the server in the live workspace; they are unavailable in this demo.",
+    }),
+
+    revokeLegalHold: async () => ({
+      status: "blocked" as const,
+      message: "Legal hold revocation runs on the server in the live workspace; it is unavailable in this demo.",
+    }),
+
+    createSupportTicket: async () => ({
+      status: "blocked" as const,
+      message: "Support tickets run on the server in the live workspace; they are unavailable in this demo.",
+    }),
+
+    replySupportTicket: async () => ({
+      status: "blocked" as const,
+      message: "Support ticket replies run on the server in the live workspace; they are unavailable in this demo.",
+    }),
+
+    closeSupportTicket: async () => ({
+      status: "blocked" as const,
+      message: "Closing a support ticket runs on the server in the live workspace; it is unavailable in this demo.",
+    }),
+
+    submitWhiteLabel: async () => ({
+      status: "blocked" as const,
+      message: "White-label requests run on the server in the live workspace; they are unavailable in this demo.",
+    }),
 
     requestAccountDeletion: async (input: { confirmation: string }) =>
       act(() => {
@@ -1343,6 +1411,10 @@ export function createDemoRuntime(): AppRuntime {
         };
       }),
 
+    setBranchGrant: async () => ({
+      status: "blocked" as const, message: "Branch access cannot be changed in demo mode.",
+    }),
+
     inviteMember: async (input: InviteMemberInput) =>
       act<TenantMutationResult>(() => {
         const fields: string[] = [];
@@ -1411,20 +1483,27 @@ export function createDemoRuntime(): AppRuntime {
       }),
 
     saveBranding: async (input: BrandingInput) =>
-      act<TenantMutationResult>(() => {
-        const accent = validateAccent(input.accent.trim());
-        if (!accent.valid) {
+      act<BrandingSaveResult>(() => {
+        const context = tenantContext(store);
+        if (input.tenantSlug !== context.tenant.slug || !buildBranding(context).canEdit) {
+          return { status: "blocked", message: "Changing the accent requires organization administration." };
+        }
+        const accent = input.accent.trim();
+        if (accent !== "" && !validateAccent(accent).valid) {
           return {
             status: "validation_error",
             message: "The accent must be a 6-digit hex value that keeps white or dark 14px text at 4.5:1.",
             fields: ["accent"],
           };
         }
-        if (!input.terminology.learner?.trim() || !input.terminology.course?.trim()) {
+        const terminology = input.demoSettings?.terminology;
+        if (!terminology?.learner?.trim() || !terminology.course?.trim()) {
           return { status: "validation_error", message: "Terminology labels cannot be empty.", fields: ["terminology"] };
         }
         return {
           status: "saved",
+          accent,
+          savedAt: "Saved just now",
           message: "Branding saved to this demo session only. Server contrast validation and the audit entry are not connected.",
         };
       }),
@@ -1703,7 +1782,9 @@ export function createDemoRuntime(): AppRuntime {
             }
             return {
               status: "requires_reauth",
-              message: `Publishing ${plan!.versionLabel} requires re-authentication, a diff acceptance and a second approver. No entitlement was changed and no tenant was migrated.`,
+              message:
+                `Publishing ${plan!.versionLabel} is recorded for server execution in the live runtime. ` +
+                "No entitlement was changed and no tenant was migrated in this demo.",
             };
           }
 
@@ -1938,13 +2019,16 @@ export function createDemoRuntime(): AppRuntime {
         }
         return { status: "recorded", message: "Announcement saved as a demo draft. No email, push or message was sent." };
       }),
+    publishAnnouncement: async (): Promise<LearningMutationResult> => ({
+      status: "blocked", message: "Publishing is disabled in the demo.",
+    }),
     requestMediaUpload: async (input: MediaUploadInput) =>
       act<LearningMutationResult>(() => {
         const roles = activeRoles(store);
         if (!roles.some((role) => ["owner", "admin", "branch_admin", "instructor"].includes(role))) {
           throw new PortError("denied", "Media upload requires a teaching or administrator grant.");
         }
-        if (!input.fileName.trim() || input.sizeMb <= 0) {
+        if ("file" in input || !input.fileName.trim() || input.sizeMb <= 0) {
           return { status: "validation_error", message: "Choose a file with a positive size.", fields: ["fileName", "sizeMb"] };
         }
         if (input.sizeMb > 2048) {
@@ -1996,6 +2080,9 @@ export function createDemoRuntime(): AppRuntime {
         }
         return { status: "recorded", message: "Enrollment recorded for server confirmation in this demo. No seat was reserved." };
       }),
+    completeLesson: async (): Promise<LearningMutationResult> => ({ status: "blocked", message: "Lesson completion is not recorded in this demo." }),
+    startAttempt: async (): Promise<LearningMutationResult> => ({ status: "blocked", message: "Starting an attempt is unavailable in this demo." }),
+    saveAttempt: async (): Promise<LearningMutationResult> => ({ status: "blocked", message: "Saving an attempt is unavailable in this demo." }),
     submitAttempt: async (input: SubmitAttemptInput) =>
       act<LearningMutationResult>(() => {
         const roles = activeRoles(store);
@@ -2033,6 +2120,7 @@ export function createDemoRuntime(): AppRuntime {
         }
         return { status: "saved", message: "Preference saved in this demo session. No email or push is sent." };
       }),
+    setLiveParticipationConsent: async (): Promise<LearningMutationResult> => ({ status: "blocked", message: "Participation consent is not saved in demo mode." }),
     markNotificationRead: async (input: MarkNotificationReadInput) =>
       act<LearningMutationResult>(() => {
         const roles = activeRoles(store);
@@ -2339,6 +2427,11 @@ export function createDemoRuntime(): AppRuntime {
           message: "Checkout recorded as pending. No payment provider is connected, so nothing was charged or confirmed.",
         };
       }),
+    refreshCheckoutStatus: async () =>
+      act<LearningMutationResult>(() => ({
+        status: "blocked",
+        message: "This demo has no server order status feed, so no order or payment state can be refreshed.",
+      })),
     reQuoteCheckout: async (input: { listingId: string }) =>
       act<LearningMutationResult>(() => {
         const roles = activeRoles(store);

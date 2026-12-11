@@ -19,7 +19,8 @@ import { Card, DefinitionList, PageHeader } from "@/components/ui/layout";
 import { Chart } from "@/components/ui/feedback";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/forms";
 import { Alert, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { usePorts, useScreenData } from "@/lib/api/context";
+import { useApp, usePorts, useScreenData } from "@/lib/api/context";
+import { isPortError } from "@/lib/api/errors";
 import { useT } from "@/lib/i18n/provider";
 import type {
   ChartVM,
@@ -42,7 +43,7 @@ import styles from "./learner.module.css";
 function courseInitials(title: string): string {
   const words = title.trim().split(/\s+/).filter(Boolean);
   const [a = "", b = ""] = words;
-  if (!a) return "DX";
+  if (!a) return "DS";
   if (!b) return a.slice(0, 2).toUpperCase();
   return `${a.charAt(0)}${b.charAt(0)}`.toUpperCase();
 }
@@ -72,6 +73,7 @@ function ScopeBar({ scope }: { scope: LearnerHomePayload["scope"] }) {
 }
 
 function ResultAlert({ result }: { result: LearningMutationResult | null }) {
+  const t = useT();
   if (!result) return null;
   const tone =
     result.status === "validation_error" || result.status === "blocked"
@@ -81,7 +83,7 @@ function ResultAlert({ result }: { result: LearningMutationResult | null }) {
         : "success";
   return (
     <Alert tone={tone} title={result.status.replaceAll("_", " ")}>
-      {result.message}
+      {t(result.message)}
     </Alert>
   );
 }
@@ -119,7 +121,7 @@ function LearnerHomeContent({ data }: { data: LearnerHomePayload }) {
   const weeklyChart: ChartVM = {
     kind: "bar",
     title: t("This week"),
-    description: `${data.activity.summary} (${data.activity.timeZone})`,
+    description: `${t(data.activity.summary)} (${data.activity.timeZone})`,
     unit: t(data.activity.unit),
     summary: `${totalWeekly} ${t(data.activity.unit)}`,
     points: data.activity.labels.map((label, index) => ({
@@ -137,11 +139,21 @@ function LearnerHomeContent({ data }: { data: LearnerHomePayload }) {
     if (!clean) return;
     const firstResume = data.resumes[0];
     const reply =
-      clean.toLowerCase().includes("7") || clean.toLowerCase().includes("summary")
-        ? `Synthetic summary: ${data.activity.summary} Active courses: ${data.courses.length}.`
+      clean.toLowerCase().includes("7") || clean.toLowerCase().includes("summary") || clean.toLowerCase().includes("ringkas")
+        ? t("Synthetic summary: {summary} Active courses: {count}.", {
+            summary: t(data.activity.summary),
+            count: data.courses.length,
+          })
         : firstResume
-          ? `Suggested next step: resume ${firstResume.courseTitle} (${firstResume.nextLessonTitle}, ${firstResume.progressPercent}% complete).`
-          : `You have ${data.courses.length} courses in ${data.scope.tenantName}.`;
+          ? t("Suggested next step: resume {course} ({lesson}, {percent}% complete).", {
+              course: t(firstResume.courseTitle),
+              lesson: t(firstResume.nextLessonTitle),
+              percent: firstResume.progressPercent,
+            })
+          : t("You have {count} courses in {tenant}.", {
+              count: data.courses.length,
+              tenant: data.scope.tenantName,
+            });
     setMessages((prev) => [
       ...prev,
       { id: `u-${Date.now()}`, role: "user", text: clean },
@@ -157,9 +169,9 @@ function LearnerHomeContent({ data }: { data: LearnerHomePayload }) {
       <div className={styles.uxeraMain}>
         <header className={styles.uxHeader}>
           <div className={styles.uxHeaderCopy}>
-            <h1 className={styles.uxGreeting}>{data.greeting}</h1>
+            <h1 className={styles.uxGreeting}>{t(data.greeting)}</h1>
             <p className={styles.uxSub}>
-              {data.activity.summary} · {data.scope.tenantName}
+              {t(data.activity.summary)} · {data.scope.tenantName}
             </p>
           </div>
           {!aiOpen ? (
@@ -193,9 +205,9 @@ function LearnerHomeContent({ data }: { data: LearnerHomePayload }) {
                     <span className={styles.courseCodePill}>{item.offeringTitle}</span>
                   </div>
                   <div className={styles.activeCourseCopy}>
-                    <h3 className={styles.activeCourseTitle}>{item.courseTitle}</h3>
+                    <h3 className={styles.activeCourseTitle}>{t(item.courseTitle)}</h3>
                     <p className={styles.activeCourseNext}>
-                      {t("Next:")} {item.nextLessonTitle} · {item.lessonsDone}/{item.lessonsTotal} {t("lessons")}
+                      {t("Next:")} {t(item.nextLessonTitle)} · {item.lessonsDone}/{item.lessonsTotal} {t("lessons")}
                     </p>
                   </div>
                   <div className={styles.activeCourseFoot}>
@@ -249,7 +261,7 @@ function LearnerHomeContent({ data }: { data: LearnerHomePayload }) {
             </div>
 
             {visibleTasks.length === 0 ? (
-              <p className={styles.muted}>{data.empty.noTasks}</p>
+              <p className={styles.muted}>{t(data.empty.noTasks)}</p>
             ) : (
               <ul className={styles.todoList}>
                 {visibleTasks.map((task) => {
@@ -260,8 +272,8 @@ function LearnerHomeContent({ data }: { data: LearnerHomePayload }) {
                         <Glyph size={16} weight="bold" />
                       </span>
                       <div className={styles.todoBody}>
-                        <span className={styles.todoTitle}>{task.title}</span>
-                        <span className={styles.todoMeta}>{task.detail}</span>
+                        <span className={styles.todoTitle}>{t(task.title)}</span>
+                        <span className={styles.todoMeta}>{t(task.detail)}</span>
                       </div>
                       <div className={styles.todoEnd}>
                         <span className={styles.todoDue}>{t(task.dueAt)}</span>
@@ -305,14 +317,14 @@ function LearnerHomeContent({ data }: { data: LearnerHomePayload }) {
                           {courseInitials(course.title)}
                         </span>
                         <div className={styles.courseCellBody}>
-                          <span className={styles.courseCellTitle}>{course.title}</span>
+                          <span className={styles.courseCellTitle}>{t(course.title)}</span>
                           <span className={styles.courseCellSub}>{course.offeringTitle}</span>
                         </div>
                       </div>
                     </td>
                     <td className={styles.courseDate}>{course.enrolledAt}</td>
                     <td>
-                      <SegmentedProgress value={course.progressPercent} label={t("{title} progress", { title: course.title })} />
+                      <SegmentedProgress value={course.progressPercent} label={t("{title} progress", { title: t(course.title) })} />
                     </td>
                     <td>
                       <div className={styles.courseStatusCell}>
@@ -340,13 +352,13 @@ function LearnerHomeContent({ data }: { data: LearnerHomePayload }) {
 
       {/* Right Companion Rail: Uxera AI Assistant */}
       {aiOpen ? (
-        <aside className={styles.aiRail} aria-label={t("Dexotic AI Assistant")}>
+        <aside className={styles.aiRail} aria-label={t("DexSkill AI Assistant")}>
           <div className={styles.aiRailHeader}>
             <div className={styles.aiRailBrand}>
               <span className={styles.aiSparkleBadge} aria-hidden="true">
                 <ChatCenteredText size={16} weight="bold" />
               </span>
-              <span className={styles.aiRailTitle}>{t("Dexotic AI Assistant")}</span>
+              <span className={styles.aiRailTitle}>{t("DexSkill AI Assistant")}</span>
             </div>
             <button
               type="button"
@@ -449,13 +461,14 @@ function MyLearningContent({ data }: { data: MyLearningPayload }) {
               {enrolled.map((course) => (
                 <li key={course.id} className={styles.listItem}>
                   <div className={styles.listBody}>
-                    <span className={styles.listTitle}>{course.title}</span>
+                    <span className={styles.listTitle}>{t(course.title)}</span>
                     <span className={styles.listMeta}>
                       {course.offeringTitle} · {course.progressPercent}%
                     </span>
-                    <span className={styles.listMeta}>{course.gradeLabel ?? course.gradeNote}</span>
+                    <span className={styles.listMeta}>{course.gradeLabel ? t(course.gradeLabel) : t(course.gradeNote)}</span>
                   </div>
                   <Badge tone={course.tone}>{t(course.statusLabel)}</Badge>
+                  <ButtonLink href={course.href} size="sm" variant="tertiary">{t("Open course")}</ButtonLink>
                 </li>
               ))}
             </ul>
@@ -467,13 +480,13 @@ function MyLearningContent({ data }: { data: MyLearningPayload }) {
             {data.discovery.map((course) => (
               <li key={course.id} className={styles.listItem}>
                 <div className={styles.listBody}>
-                  <span className={styles.listTitle}>{course.title}</span>
-                  <span className={styles.listMeta}>{course.summary}</span>
+                  <span className={styles.listTitle}>{t(course.title)}</span>
+                  <span className={styles.listMeta}>{t(course.summary)}</span>
                   <span className={styles.listMeta}>
                     {t(course.visibilityLabel)} · {t(course.priceLabel)}
-                    {course.prerequisite ? ` · ${t("prerequisite")}: ${course.prerequisite}` : ""}
+                    {course.prerequisite ? ` · ${t("prerequisite")}: ${t(course.prerequisite)}` : ""}
                   </span>
-                  {course.disabledReason ? <span className={styles.listMeta}>{course.disabledReason}</span> : null}
+                  {course.disabledReason ? <span className={styles.listMeta}>{t(course.disabledReason)}</span> : null}
                 </div>
                 <div className={styles.tight}>
                   <Badge tone={course.tone}>{t(course.stateLabel)}</Badge>
@@ -494,23 +507,29 @@ export function LearnerOfferingScreen() {
   const t = useT();
   const params = useParams<{ slug: string; offeringId: string }>();
   const { data, status, error, reload } = useScreenData("LE-03", { id: params.offeringId });
+  const [result, setResult] = useState<LearningMutationResult | null>(null);
   if (status === "loading") return <Loading label={t("Loading offering")} />;
   if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
-  return <LearnerOfferingContent data={data} offeringId={params.offeringId} />;
+  return <LearnerOfferingContent data={data} offeringId={params.offeringId} reload={reload} result={result} setResult={setResult} />;
 }
 
-function LearnerOfferingContent({ data, offeringId }: { data: LearnerOfferingPayload; offeringId: string }) {
+function LearnerOfferingContent({ data, offeringId, reload, result, setResult }: {
+  data: LearnerOfferingPayload; offeringId: string; reload: () => void;
+  result: LearningMutationResult | null; setResult: (result: LearningMutationResult | null) => void;
+}) {
   const t = useT();
   const ports = usePorts();
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<LearningMutationResult | null>(null);
+  const { isDemo } = useApp();
   const enroll = async (intent: "enroll" | "waitlist") => {
     setPending(true);
     setResult(null);
     try {
-      setResult(await ports.actions.enrollInOffering({ offeringId, intent }));
-    } catch {
-      setResult({ status: "blocked", message: "The enrollment request could not be recorded." });
+      const response = await ports.actions.enrollInOffering({ offeringId, intent });
+      setResult(response);
+      if (response.status === "recorded" && !isDemo) reload();
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "The enrollment request could not be recorded." });
     } finally {
       setPending(false);
     }
@@ -518,9 +537,9 @@ function LearnerOfferingContent({ data, offeringId }: { data: LearnerOfferingPay
   return (
     <div className={styles.page}>
       <PageHeader
-        eyebrow={data.course.visibilityLabel}
-        title={data.course.title}
-        description={data.course.summary}
+        eyebrow={t(data.course.visibilityLabel)}
+        title={t(data.course.title)}
+        description={t(data.course.summary)}
         actions={<ButtonLink href={`/t/${data.scope.slug}/learn/courses`} variant="secondary">{t("My learning")}</ButtonLink>}
       />
       <ScopeBar scope={data.scope} />
@@ -531,18 +550,18 @@ function LearnerOfferingContent({ data, offeringId }: { data: LearnerOfferingPay
             items={[
               { label: t("Instructor"), value: data.course.instructor },
               { label: t("Mode"), value: t(data.course.modeLabel) },
-              { label: t("Schedule"), value: data.course.scheduleLabel },
-              { label: t("Duration"), value: data.course.durationLabel },
+              { label: t("Schedule"), value: t(data.course.scheduleLabel) },
+              { label: t("Duration"), value: t(data.course.durationLabel) },
               { label: t("Capacity"), value: `${data.course.enrolled} / ${data.course.capacity}` },
-              { label: t("Access"), value: data.course.accessDuration },
+              { label: t("Access"), value: t(data.course.accessDuration) },
               { label: t("Price"), value: t(data.course.priceLabel) },
-              { label: t("Refunds"), value: data.course.refundPolicy },
+              { label: t("Refunds"), value: t(data.course.refundPolicy) },
             ]}
           />
           <ul className={styles.list}>
             {data.course.outcomes.map((outcome) => (
               <li key={outcome} className={styles.listMeta}>
-                {outcome}
+                {t(outcome)}
               </li>
             ))}
           </ul>
@@ -553,19 +572,21 @@ function LearnerOfferingContent({ data, offeringId }: { data: LearnerOfferingPay
             <ul className={styles.list}>
               {data.enroll.requirements.map((requirement) => (
                 <li key={requirement} className={styles.listMeta}>
-                  {requirement}
+                  {t(requirement)}
                 </li>
               ))}
             </ul>
-            {data.enroll.disabledReason ? <Alert tone="warning">{data.enroll.disabledReason}</Alert> : null}
+            {data.enroll.disabledReason ? <Alert tone="warning">{t(data.enroll.disabledReason)}</Alert> : null}
             <div className={styles.actions}>
-              <Button
+              {data.state === "enrolled" && !isDemo ? (
+                <ButtonLink href={`/t/${data.scope.slug}/learn/offerings/${encodeURIComponent(offeringId)}/lessons/start`} variant="primary">{t("Open course")}</ButtonLink>
+              ) : <Button
                 variant="primary"
                 onClick={() => enroll(data.state === "full" || data.enroll.waitlistPosition !== null ? "waitlist" : "enroll")}
-                disabled={pending || Boolean(data.enroll.disabledReason) || data.state === "enrolled"}
+                disabled={pending || Boolean(data.enroll.disabledReason) || data.state === "enrolled" || data.enroll.waitlistPosition !== null}
               >
                 {pending ? t("Submitting…") : data.state === "enrolled" ? t("Enrolled") : t(data.enroll.confirmLabel)}
-              </Button>
+              </Button>}
             </div>
             {data.enroll.waitlistPosition ? <p className={styles.muted}>{t("Waitlist position")}: {data.enroll.waitlistPosition}</p> : null}
           </div>
@@ -584,25 +605,47 @@ export function LessonPlayerScreen() {
   const t = useT();
   const params = useParams<{ slug: string; offeringId: string; lessonId: string }>();
   const { data, status, error, reload } = useScreenData("LE-04", { id: params.offeringId, secondId: params.lessonId });
+  const [result, setResult] = useState<LearningMutationResult | null>(null);
   if (status === "loading") return <Loading label={t("Loading lesson")} />;
   if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
-  return <LessonPlayerContent data={data} />;
+  return <LessonPlayerContent data={data} reload={reload} result={result} setResult={setResult} />;
 }
 
-function LessonPlayerContent({ data }: { data: LessonPlayerPayload }) {
+function LessonPlayerContent({ data, reload, result, setResult }: {
+  data: LessonPlayerPayload; reload: () => void; result: LearningMutationResult | null;
+  setResult: (result: LearningMutationResult | null) => void;
+}) {
   const t = useT();
+  const ports = usePorts();
+  const { isDemo } = useApp();
   const [offline, setOffline] = useState(false);
+  const [pending, setPending] = useState(false);
+  const currentLesson = data.outline.find((lesson) => lesson.id === data.lesson.id);
+  const offeringHref = `/t/${data.scope.slug}/learn/offerings/${encodeURIComponent(data.offering.id)}`;
+  const canComplete = currentLesson?.kind === "content" && data.lesson.blocks.length > 0 &&
+    data.lesson.blocks.every((block) => block.kind === "heading" || block.kind === "paragraph");
+  const complete = async () => {
+    setPending(true);
+    try {
+      const response = await ports.actions.completeLesson({ offeringId: data.offering.id, lessonId: data.lesson.id });
+      setResult(response);
+      if (response.status === "recorded") reload();
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "Lesson completion could not be saved." });
+    } finally { setPending(false); }
+  };
   return (
     <div className={styles.page}>
       <PageHeader
-        eyebrow={data.offering.courseTitle}
-        title={data.lesson.title}
-        description={`${data.offering.instructor} · ${data.offering.scheduleLabel}`}
+        eyebrow={t(data.offering.courseTitle)}
+        title={t(data.lesson.title)}
+        description={`${data.offering.instructor} · ${t(data.offering.scheduleLabel)}`}
         actions={<ButtonLink href={`/t/${data.scope.slug}/learn`} variant="secondary">{t("Back to learning")}</ButtonLink>}
       />
       <ScopeBar scope={data.scope} />
+      <ResultAlert result={result} />
       <div className={styles.inline}>
-        <Checkbox id="simulate-offline" label={t("Simulate offline")} checked={offline} onChange={(event) => setOffline(event.target.checked)} />
+        {isDemo ? <Checkbox id="simulate-offline" label={t("Simulate offline")} checked={offline} onChange={(event) => setOffline(event.target.checked)} /> : null}
         <Badge tone={data.progress.percent === 100 ? "success" : "info"}>{data.progress.label}</Badge>
       </div>
       {offline ? <Alert tone="warning" title={t("Offline")}>{data.offline.message}</Alert> : null}
@@ -615,14 +658,14 @@ function LessonPlayerContent({ data }: { data: LessonPlayerPayload }) {
                 <li key={block.id} className={styles.listItem}>
                   <div className={styles.listBody}>
                     <span className={styles.listTitle}>
-                      {t(block.kindLabel)}: {block.title}
+                      {t(block.kindLabel)}: {t(block.title)}
                     </span>
-                    {block.body ? <span className={styles.listMeta}>{block.body}</span> : null}
+                    {block.body ? <span className={`${styles.listMeta} ${styles.lessonText}`}>{isDemo ? t(block.body) : block.body}</span> : null}
                     <span className={styles.listMeta}>
-                      {block.required ? t("Required") : t("Optional")} · {block.note}
+                      {block.required ? t("Required") : t("Optional")} · {t(block.note)}
                     </span>
-                    {block.captions ? <span className={styles.listMeta}>{t("Captions")}: {block.captions}</span> : null}
-                    {block.transcript ? <span className={styles.listMeta}>{t("Transcript")}: {block.transcript}</span> : null}
+                    {block.captions ? <span className={styles.listMeta}>{t("Captions")}: {t(block.captions)}</span> : null}
+                    {block.transcript ? <span className={styles.listMeta}>{t("Transcript")}: {t(block.transcript)}</span> : null}
                     {block.sourceStatusLabel ? <span className={styles.listMeta}>{t("Source")}: {t(block.sourceStatusLabel)}</span> : null}
                   </div>
                 </li>
@@ -632,21 +675,22 @@ function LessonPlayerContent({ data }: { data: LessonPlayerPayload }) {
           <Card title="AI study helper (shell)" description={data.ai.policy}>
             <div className={styles.stack}>
               <div className={styles.inline}>
-                <Badge tone={data.ai.state === "available" ? "info" : "warning"}>{data.ai.contextLabel}</Badge>
-                <span className={styles.listMeta}>{data.ai.quotaLabel}</span>
+                <Badge tone={data.ai.state === "available" ? "info" : "warning"}>{t(data.ai.contextLabel)}</Badge>
+                <span className={styles.listMeta}>{t(data.ai.quotaLabel)}</span>
               </div>
               <span className={styles.sectionLabel}>{t("Authorized sources")}</span>
               <ul className={styles.list}>
                 {data.ai.sources.map((source) => (
                   <li key={source.id} className={styles.listMeta}>
-                    {source.label} · {source.kind}
+                    {t(source.label)} · {t(source.kind)}
                   </li>
                 ))}
               </ul>
-              {data.ai.restrictionReason ? <Alert tone="warning">{data.ai.restrictionReason}</Alert> : null}
+              {data.ai.restrictionReason ? <Alert tone="warning">{t(data.ai.restrictionReason)}</Alert> : null}
               <Alert tone="info" title="No message is sent">
-                This package implements the panel shell only. It does not call an AI provider, auto-send a
-                prompt or fabricate an answer. Full flows belong to FE07.
+                {t(
+                  "This package implements the panel shell only. It does not call an AI provider, auto-send a prompt or fabricate an answer. Full flows belong to FE07.",
+                )}
               </Alert>
             </div>
           </Card>
@@ -657,12 +701,21 @@ function LessonPlayerContent({ data }: { data: LessonPlayerPayload }) {
               {data.outline.map((lesson) => (
                 <li key={lesson.id} className={styles.listItem} aria-current={lesson.id === data.lesson.id}>
                   <div className={styles.listBody}>
-                    <span className={styles.listTitle}>{lesson.title}</span>
+                    <span className={styles.listTitle}>{t(lesson.title)}</span>
                     <span className={styles.listMeta}>
-                      {t(lesson.kindLabel)} · {lesson.durationLabel}
+                      {t(lesson.kindLabel)} · {t(lesson.durationLabel)}
                     </span>
                   </div>
                   <Badge tone={lesson.tone}>{t(lesson.stateLabel)}</Badge>
+                  {!isDemo ? (
+                    <ButtonLink
+                      href={`${offeringHref}/lessons/${encodeURIComponent(lesson.id)}`}
+                      size="sm"
+                      variant="tertiary"
+                    >
+                      {t("Open lesson")}
+                    </ButtonLink>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -672,14 +725,23 @@ function LessonPlayerContent({ data }: { data: LessonPlayerPayload }) {
               <Progress value={data.progress.percent} label={data.progress.label} />
             </div>
             <p className={styles.muted}>
-              {t("Last synced")} {data.offline.lastSyncedAt}. {data.offline.pendingCompletion ? t("Completion is pending server confirmation.") : ""}
+              {data.offline.lastSyncedAt ? `${t("Last synced")} ${data.offline.lastSyncedAt}.` : ""}{" "}
+              {data.offline.pendingCompletion ? t("Completion is pending server confirmation.") : ""}
             </p>
+            {!isDemo && canComplete ? (
+              <Button onClick={() => void complete()} disabled={pending || currentLesson?.stateLabel === "Completed"}>
+                {t("Mark lesson complete")}
+              </Button>
+            ) : null}
+            {!isDemo && !canComplete ? (
+              <p className={styles.muted}>{t("Lesson completion requires verified activity for this lesson.")}</p>
+            ) : null}
           </Card>
           <Card title={t("Policies")}>
             <ul className={styles.list}>
               {data.policies.map((policy) => (
                 <li key={policy} className={styles.listMeta}>
-                  {policy}
+                  {t(policy)}
                 </li>
               ))}
             </ul>
@@ -708,16 +770,16 @@ function LearnerScheduleContent({ data }: { data: LearnerSchedulePayload }) {
       <div className={styles.agenda}>
         {data.agenda.map((day) => (
           <div key={day.date} className={styles.agendaDay}>
-            <span className={styles.dayLabel}>{day.label}</span>
+            <span className={styles.dayLabel}>{t(day.label)}</span>
             <ul className={styles.list}>
               {day.events.map((event) => (
                 <li key={event.id} className={styles.listItem}>
                   <div className={styles.listBody}>
-                    <span className={styles.listTitle}>{event.title}</span>
+                    <span className={styles.listTitle}>{t(event.title)}</span>
                     <span className={styles.listMeta}>
                       {event.timeLabel} · {t(event.typeLabel)} · {event.timezone}
                     </span>
-                    {event.note ? <span className={styles.listMeta}>{event.note}</span> : null}
+                    {event.note ? <span className={styles.listMeta}>{t(event.note)}</span> : null}
                   </div>
                   <Badge tone={event.tone}>{t(event.statusLabel)}</Badge>
                 </li>
@@ -730,11 +792,11 @@ function LearnerScheduleContent({ data }: { data: LearnerSchedulePayload }) {
         <ul className={styles.list}>
           {data.policies.map((policy) => (
             <li key={policy} className={styles.listMeta}>
-              {policy}
+              {t(policy)}
             </li>
           ))}
         </ul>
-        <p className={styles.muted}>{data.notes.join(" ")}</p>
+        <p className={styles.muted}>{data.notes.map((note) => t(note)).join(" ")}</p>
       </Card>
     </div>
   );
@@ -746,29 +808,70 @@ export function AttemptScreen() {
   const { data, status, error, reload } = useScreenData("LE-06", { id: params.assessmentId });
   if (status === "loading") return <Loading label={t("Loading assessment")} />;
   if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
-  return <AttemptContent data={data} />;
+  return <AttemptContent data={data} reload={reload} />;
 }
 
-function AttemptContent({ data }: { data: LearnerAttemptPayload }) {
+function AttemptContent({ data, reload }: { data: LearnerAttemptPayload; reload: () => void }) {
   const t = useT();
   const ports = usePorts();
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [flagged, setFlagged] = useState<string[]>([]);
+  const { isDemo } = useApp();
+  const [answers, setAnswers] = useState<Record<string, string[]>>(() => Object.fromEntries(
+    data.questions.filter((q) => q.savedValues?.length).map((q) => [q.id, q.savedValues ?? []]),
+  ));
+  const [flagged, setFlagged] = useState<string[]>(() => data.questions.filter((q) => q.flagged).map((q) => q.id));
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<LearningMutationResult | null>(null);
+  const hasAnswer = (questionId: string) => (answers[questionId] ?? []).some((value) => value.trim() !== "");
+  const review = isDemo ? data.review : data.state === "in_progress" ? {
+    answered: data.questions.filter((question) => hasAnswer(question.id)).length,
+    unanswered: data.questions.filter((question) => !hasAnswer(question.id)).length,
+    flagged: flagged.length,
+    items: data.questions.map((question) => ({
+      id: question.id,
+      label: `Question ${question.number}`,
+      state: flagged.includes(question.id) ? "flagged" : hasAnswer(question.id) ? "answered" : "unanswered",
+    })),
+  } : null;
+  const start = async () => {
+    setPending(true);
+    setResult(null);
+    try {
+      const response = await ports.actions.startAttempt({ assessmentId: data.assessment.id });
+      setResult(response);
+      if (response.status === "recorded") reload();
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "The attempt could not be started." });
+    } finally {
+      setPending(false);
+    }
+  };
+  const attemptInput = () => ({
+    assessmentId: data.assessment.id,
+    ...(!isDemo ? { attemptId: data.attemptId, tenantSlug: data.scope.slug } : {}),
+    answers: Object.entries(answers).map(([questionId, values]) => ({ questionId, values })),
+    flagged,
+  });
+  const saveAnswers = async () => {
+    setPending(true);
+    setResult(null);
+    try {
+      const response = await ports.actions.saveAttempt(attemptInput());
+      setResult(response);
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "Answers could not be saved." });
+    } finally {
+      setPending(false);
+    }
+  };
   const submit = async () => {
     setPending(true);
     setResult(null);
     try {
-      setResult(
-        await ports.actions.submitAttempt({
-          assessmentId: data.assessment.id,
-          answers: Object.entries(answers).map(([questionId, value]) => ({ questionId, value })),
-          flagged,
-        }),
-      );
-    } catch {
-      setResult({ status: "blocked", message: "The attempt could not be submitted." });
+      const response = await ports.actions.submitAttempt(attemptInput());
+      setResult(response);
+      if (!isDemo && response.status === "recorded") reload();
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "The attempt could not be submitted." });
     } finally {
       setPending(false);
     }
@@ -784,9 +887,10 @@ function AttemptContent({ data }: { data: LearnerAttemptPayload }) {
       <ScopeBar scope={data.scope} />
       <ResultAlert result={result} />
       <Alert tone="warning" title={t("Server-authoritative timer")}>
-        {data.timer.label} — {data.timer.authoritativeNote}
+        {t(data.timer.label)} · {t(data.timer.authoritativeNote)}
       </Alert>
-      {data.reconnectNote ? <Alert tone="warning" title={t("Reconnecting")}>{data.reconnectNote}</Alert> : null}
+      {data.reconnectNote ? <Alert tone="warning" title={t("Reconnecting")}>{t(data.reconnectNote)}</Alert> : null}
+      {!isDemo && data.state === "in_progress" ? <Alert tone="warning">{t("Save your answers before reloading. Unsaved changes are lost.")}</Alert> : null}
       <div className={styles.twoCol}>
         <Card title={t("Questions")}>
           {data.questions.length === 0 ? <EmptyState title={t("No questions")} description={t("This attempt has no available questions.")} /> : null}
@@ -795,7 +899,7 @@ function AttemptContent({ data }: { data: LearnerAttemptPayload }) {
               <li key={question.id} className={styles.listItem}>
                 <div className={styles.listBody}>
                   <span className={styles.listTitle}>
-                    {question.number}. {question.prompt}
+                    {question.number}. {t(question.prompt)}
                   </span>
                   <span className={styles.listMeta}>
                     {t(question.typeLabel)} · {question.points} {t("points")}
@@ -804,8 +908,9 @@ function AttemptContent({ data }: { data: LearnerAttemptPayload }) {
                     <Field label={t("Your answer")} htmlFor={`${question.id}-text`}>
                       <Input
                         id={`${question.id}-text`}
-                        value={answers[question.id] ?? ""}
-                        onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })}
+                        disabled={!isDemo && data.state !== "in_progress"}
+                        value={answers[question.id]?.[0] ?? ""}
+                        onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value ? [event.target.value] : [] })}
                       />
                     </Field>
                   ) : (
@@ -814,11 +919,17 @@ function AttemptContent({ data }: { data: LearnerAttemptPayload }) {
                         <li key={option.value} className={styles.optionItem}>
                           <input
                             id={`${question.id}-${option.value}`}
-                            type={question.typeLabel.toLowerCase().includes("multiple") ? "checkbox" : "radio"}
+                            type={(question.kind === "multiple_choice" || (!question.kind && question.typeLabel.toLowerCase().includes("multiple"))) ? "checkbox" : "radio"}
                             name={question.id}
+                            disabled={!isDemo && data.state !== "in_progress"}
                             value={option.value}
-                            checked={answers[question.id] === option.value}
-                            onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })}
+                            checked={(answers[question.id] ?? []).includes(option.value)}
+                            onChange={(event) => {
+                              const multiple = question.kind === "multiple_choice" || (!question.kind && question.typeLabel.toLowerCase().includes("multiple"));
+                              const previous = answers[question.id] ?? [];
+                              const values = multiple ? (event.target.checked ? [...previous, option.value] : previous.filter((value) => value !== option.value)) : [option.value];
+                              setAnswers({ ...answers, [question.id]: values });
+                            }}
                           />
                           <label htmlFor={`${question.id}-${option.value}`}>{t(option.label)}</label>
                         </li>
@@ -828,6 +939,7 @@ function AttemptContent({ data }: { data: LearnerAttemptPayload }) {
                   <label className={styles.listMeta}>
                     <input
                       type="checkbox"
+                      disabled={!isDemo && data.state !== "in_progress"}
                       checked={flagged.includes(question.id)}
                       onChange={(event) =>
                         setFlagged(event.target.checked ? [...flagged, question.id] : flagged.filter((id) => id !== question.id))
@@ -847,33 +959,36 @@ function AttemptContent({ data }: { data: LearnerAttemptPayload }) {
                 { label: t("Questions"), value: `${data.assessment.questionCount}` },
                 { label: t("Time limit"), value: t("{count} minutes", { count: data.assessment.timeLimitMinutes }) },
                 { label: t("Attempts"), value: `${data.assessment.attemptsAllowed}` },
-                { label: t("Allowed resources"), value: data.assessment.allowedResources.join(", ") },
-                { label: t("AI"), value: data.assessment.aiRestriction },
+                { label: t("Allowed resources"), value: data.assessment.allowedResources.map((item) => t(item)).join(", ") },
+                { label: t("AI"), value: t(data.assessment.aiRestriction) },
               ]}
             />
-            <p className={styles.muted}>{data.assessment.serverTimeNote}</p>
+            <p className={styles.muted}>{t(data.assessment.serverTimeNote)}</p>
           </Card>
           <Card title={t("Submit review")}>
-            {data.review ? (
+            {review ? (
               <ul className={styles.list}>
-                <li className={styles.listMeta}>{t("Answered")}: {data.review.answered}</li>
-                <li className={styles.listMeta}>{t("Unanswered")}: {data.review.unanswered}</li>
-                <li className={styles.listMeta}>{t("Flagged")}: {data.review.flagged}</li>
-                {data.review.items.map((item) => (
+                <li className={styles.listMeta}>{t("Answered")}: {review.answered}</li>
+                <li className={styles.listMeta}>{t("Unanswered")}: {review.unanswered}</li>
+                <li className={styles.listMeta}>{t("Flagged")}: {review.flagged}</li>
+                {review.items.map((item) => (
                   <li key={item.id} className={styles.listMeta}>
-                    {item.label}: {t(item.state)}
+                    {t(item.label)}: {t(item.state)}
                   </li>
                 ))}
               </ul>
             ) : (
               <p className={styles.muted}>
-                {t("Autosaved")} {data.autosavedAt ?? t("not yet")}. {data.submitPolicy}
+                {isDemo ? `${t("Autosaved")} ${data.autosavedAt ?? t("not yet")}. ` : ""}{t(data.submitPolicy)}
               </p>
             )}
             <div className={styles.actions}>
-              <Button variant="primary" onClick={submit} disabled={pending || data.state === "expired" || data.state === "submitted"}>
+              {!isDemo && data.state === "not_started" ? <Button variant="primary" onClick={start} disabled={pending}>{t("Start attempt")}</Button> : null}
+              {!isDemo && data.state === "in_progress" ? <Button variant="tertiary" onClick={saveAnswers} disabled={pending}>{t("Save answers")}</Button> : null}
+              {isDemo || data.state === "in_progress" ? <Button variant="primary" onClick={submit} disabled={pending || data.state === "expired" || data.state === "submitted" }>
                 {pending ? t("Submitting…") : t("Submit attempt")}
-              </Button>
+              </Button> : null}
+              {!isDemo && data.state === "submitted" ? <ButtonLink href={`/t/${data.scope.slug}/learn/assessments/${encodeURIComponent(data.assessment.id)}/results`} variant="tertiary">{t("View result")}</ButtonLink> : null}
             </div>
           </Card>
         </div>
@@ -903,8 +1018,8 @@ function LearnerResultContent({ data }: { data: LearnerResultPayload }) {
       />
       <ScopeBar scope={data.scope} />
       <Card title={t("Result")}>
-        <p className={styles.listTitle}>{data.scoreLabel ? t(data.scoreLabel) : data.scoreNote}</p>
-        {data.scoreLabel ? <p className={styles.muted}>{data.scoreNote}</p> : null}
+        <p className={styles.listTitle}>{data.scoreLabel ? t(data.scoreLabel) : t(data.scoreNote)}</p>
+        {data.scoreLabel ? <p className={styles.muted}>{t(data.scoreNote)}</p> : null}
       </Card>
       <Card title={t("Per-question feedback")}>
         {data.questions.length === 0 ? (
@@ -914,11 +1029,11 @@ function LearnerResultContent({ data }: { data: LearnerResultPayload }) {
             {data.questions.map((question) => (
               <li key={question.id} className={styles.listItem}>
                 <div className={styles.listBody}>
-                  <span className={styles.listTitle}>{question.prompt}</span>
-                  <span className={styles.listMeta}>{t("Your answer")}: {question.answer}</span>
-                  {question.correctAnswer ? <span className={styles.answer}>{t("Expected")}: {question.correctAnswer}</span> : null}
+                  <span className={styles.listTitle}>{t(question.prompt)}</span>
+                  <span className={styles.listMeta}>{t("Your answer")}: {t(question.answer)}</span>
+                  {question.correctAnswer ? <span className={styles.answer}>{t("Expected")}: {t(question.correctAnswer)}</span> : null}
                   <span className={styles.listMeta}>
-                    {question.awarded ?? "—"} / {question.points} · {question.feedback}
+                    {question.awarded ?? "—"} / {question.points} · {t(question.feedback)}
                   </span>
                 </div>
               </li>
@@ -954,7 +1069,7 @@ export function LearnerAssignmentScreen() {
 function LearnerAssignmentContent({ data }: { data: LearnerAssignmentPayload }) {
   const t = useT();
   const ports = usePorts();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(data.submissionText);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<LearningMutationResult | null>(null);
   const save = async () => {
@@ -962,8 +1077,11 @@ function LearnerAssignmentContent({ data }: { data: LearnerAssignmentPayload }) 
     setResult(null);
     try {
       setResult(await ports.actions.saveLearnerAssignment({ assignmentId: data.assignment.id, text }));
-    } catch {
-      setResult({ status: "blocked", message: "The draft could not be saved." });
+    } catch (error) {
+      setResult({
+        status: "blocked",
+        message: isPortError(error) ? error.message : "The draft could not be saved.",
+      });
     } finally {
       setPending(false);
     }
@@ -985,7 +1103,7 @@ function LearnerAssignmentContent({ data }: { data: LearnerAssignmentPayload }) 
               <Textarea id="assignment-text" value={text} onChange={(event) => setText(event.target.value)} rows={8} />
             </Field>
             <Alert tone="warning" title={t("Upload unavailable")}>
-              {data.upload.disabledReason} {t("Accepted")}: {data.upload.acceptedTypes}; {t("maximum")} {data.upload.maxSizeLabel}.
+              {t(data.upload.disabledReason)} {t("Accepted")}: {data.upload.acceptedTypes}; {t("maximum")} {data.upload.maxSizeLabel}.
             </Alert>
             <div className={styles.actions}>
               <Button variant="primary" onClick={save} disabled={pending}>
@@ -1003,26 +1121,33 @@ function LearnerAssignmentContent({ data }: { data: LearnerAssignmentPayload }) 
                 <li key={row.id} className={styles.listItem}>
                   <div className={styles.listBody}>
                     <span className={styles.listTitle}>
-                      {row.criterion} · {row.weight}
+                      {t(row.criterion)} · {row.weight}
                     </span>
-                    <span className={styles.listMeta}>{row.levels.map((level) => `${level.label}: ${level.descriptor}`).join(" · ")}</span>
+                    <span className={styles.listMeta}>
+                      {row.levels.map((level) => `${t(level.label)}: ${t(level.descriptor)}`).join(" · ")}
+                    </span>
                   </div>
                 </li>
               ))}
             </ul>
           </Card>
-          {data.assignment.feedback ? (
+          {data.assignment.feedback || data.assignment.gradeLabel ? (
             <Card title={t("Feedback")}>
-              <p className={styles.muted}>{data.assignment.feedback}</p>
+              {data.assignment.gradeLabel ? (
+                <p className={styles.muted}>
+                  {t("Grade")}: {t(data.assignment.gradeLabel)}
+                </p>
+              ) : null}
+              {data.assignment.feedback ? <p className={styles.muted}>{t(data.assignment.feedback)}</p> : null}
             </Card>
           ) : null}
           <Card title={t("History")}>
             <ul className={styles.timeline}>
               {data.history.map((entry) => (
                 <li key={`${entry.at}-${entry.action}`} className={styles.timelineItem}>
-                  <span className={styles.listTitle}>{entry.action}</span>
+                  <span className={styles.listTitle}>{t(entry.action)}</span>
                   <span className={styles.listMeta}>
-                    {entry.at} · {entry.note}
+                    {entry.at} · {t(entry.note)}
                   </span>
                 </li>
               ))}
@@ -1044,15 +1169,16 @@ export function LearnerProgressScreen() {
 
 function LearnerProgressContent({ data }: { data: LearnerProgressPayload }) {
   const t = useT();
+  const { isDemo } = useApp();
   return (
     <div className={styles.page}>
       <PageHeader eyebrow={t("My learning")} title={t("Progress")} description={t("Completion and published grades only. A withheld grade is not shown as zero.")} />
       <ScopeBar scope={data.scope} />
       <div className={styles.metrics}>
-        {Object.entries(data.summary).map(([key, value]) => (
+        {Object.entries(data.summary).filter(([key]) => isDemo || key !== "certificates").map(([key, value]) => (
           <div key={key} className={styles.listItem}>
             <div className={styles.listBody}>
-              <span className={styles.listMeta}>{t(key)}</span>
+              <span className={styles.listMeta}>{t(!isDemo && key === "completed" ? "Courses with all lessons complete" : key)}</span>
               <span className={styles.listTitle}>{value}</span>
             </div>
           </div>
@@ -1064,12 +1190,12 @@ function LearnerProgressContent({ data }: { data: LearnerProgressPayload }) {
           {data.courses.map((course) => (
             <li key={course.id} className={styles.listItem}>
               <div className={styles.listBody}>
-                <span className={styles.listTitle}>{course.title}</span>
+                <span className={styles.listTitle}>{t(course.title)}</span>
                 <span className={styles.listMeta}>
                   {course.completedLessons} {t("of")} {course.totalLessons} {t("lessons")} · {course.progressPercent}%
                 </span>
                 <span className={styles.listMeta}>
-                  {course.gradeLabel ? t(course.gradeLabel) : course.gradeNote} · {t("Certificate")}: {t(course.certificateLabel)}
+                  {course.gradeLabel ? t(course.gradeLabel) : t(course.gradeNote)} · {t("Certificate")}: {t(course.certificateLabel)}
                 </span>
               </div>
               <Badge tone={course.tone}>{t(course.statusLabel)}</Badge>
@@ -1100,13 +1226,13 @@ function LearnerCertificatesContent({ data }: { data: LearnerCertificatesPayload
         {data.certificates.map((certificate) => (
           <li key={certificate.id} className={styles.listItem}>
             <div className={styles.listBody}>
-              <span className={styles.listTitle}>{certificate.courseTitle}</span>
+              <span className={styles.listTitle}>{t(certificate.courseTitle)}</span>
               <span className={styles.listMeta}>
                 {certificate.issuedAt ? `${t("Issued")} ${certificate.issuedAt}` : t("Not issued")}
                 {certificate.verificationToken ? ` · ${t("token")} ${certificate.verificationToken}` : ""}
               </span>
-              {certificate.revokedReason ? <span className={styles.listMeta}>{t("Revoked")}: {certificate.revokedReason}</span> : null}
-              <span className={styles.listMeta}>{certificate.downloadDisabledReason}</span>
+              {certificate.revokedReason ? <span className={styles.listMeta}>{t("Revoked")}: {t(certificate.revokedReason)}</span> : null}
+              <span className={styles.listMeta}>{t(certificate.downloadDisabledReason)}</span>
             </div>
             <Badge tone={certificate.tone}>{t(certificate.stateLabel)}</Badge>
           </li>
@@ -1129,18 +1255,38 @@ function LearnerNotificationsContent({ data }: { data: LearnerNotificationsPaylo
   const ports = usePorts();
   const [result, setResult] = useState<LearningMutationResult | null>(null);
   const [preferences, setPreferences] = useState(data.preferences);
+  const [notifications, setNotifications] = useState(data.notifications);
+  const [pending, setPending] = useState(false);
+  const markRead = async (id: string) => {
+    setPending(true);
+    setResult(null);
+    try {
+      const response = await ports.actions.markNotificationRead({ id });
+      setResult(response);
+      if (response.status === "recorded") {
+        setNotifications((current) => current.map((notification) => notification.id === id ? { ...notification, read: true } : notification));
+      }
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "The notification could not be marked read." });
+    } finally {
+      setPending(false);
+    }
+  };
   const save = async (id: string) => {
     const current = preferences.find((preference) => preference.id === id);
     if (!current) return;
     setResult(null);
+    setPending(true);
     try {
       const response = await ports.actions.updateNotificationPreference({ id, email: current.email, inApp: !current.inApp });
       setResult(response);
       if (response.status === "saved") {
         setPreferences(preferences.map((preference) => (preference.id === id ? { ...preference, inApp: !preference.inApp } : preference)));
       }
-    } catch {
-      setResult({ status: "blocked", message: "The preference could not be saved." });
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "The preference could not be saved." });
+    } finally {
+      setPending(false);
     }
   };
   return (
@@ -1150,20 +1296,23 @@ function LearnerNotificationsContent({ data }: { data: LearnerNotificationsPaylo
       <ResultAlert result={result} />
       <div className={styles.twoCol}>
         <Card title={t("Inbox")}>
-          {data.notifications.length === 0 ? (
+          {notifications.length === 0 ? (
             <p className={styles.muted}>{t(data.emptyNote)}</p>
           ) : (
             <ul className={styles.list}>
-              {data.notifications.map((notification) => (
+              {notifications.map((notification) => (
                 <li key={notification.id} className={styles.listItem}>
                   <div className={styles.listBody}>
-                    <span className={styles.listTitle}>{notification.title}</span>
-                    <span className={styles.listMeta}>{notification.body}</span>
+                    <span className={styles.listTitle}>{t(notification.title)}</span>
+                    <span className={styles.listMeta}>{t(notification.body)}</span>
                     <span className={styles.listMeta}>
                       {notification.at} · {t(notification.categoryLabel)}
                     </span>
                   </div>
-                  <Badge tone={notification.read ? "neutral" : "info"}>{notification.read ? t("Read") : t("Unread")}</Badge>
+                  <div className={styles.tight}>
+                    <Badge tone={notification.read ? "neutral" : "info"}>{notification.read ? t("Read") : t("Unread")}</Badge>
+                    {!notification.read ? <Button size="sm" variant="tertiary" disabled={pending} onClick={() => markRead(notification.id)}>{t("Mark as read")}</Button> : null}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -1175,18 +1324,18 @@ function LearnerNotificationsContent({ data }: { data: LearnerNotificationsPaylo
               {preferences.map((preference) => (
                 <li key={preference.id} className={styles.listItem}>
                   <div className={styles.listBody}>
-                    <span className={styles.listTitle}>{preference.label}</span>
+                    <span className={styles.listTitle}>{t(preference.label)}</span>
                     <span className={styles.listMeta}>
                       {t("Email")}: {preference.email ? t("on") : t("off")} · {t("In-app")}: {preference.inApp ? t("on") : t("off")}
                       {preference.locked ? ` · ${t("Mandatory")}` : ""}
                     </span>
-                    {preference.note ? <span className={styles.listMeta}>{preference.note}</span> : null}
+                    {preference.note ? <span className={styles.listMeta}>{t(preference.note)}</span> : null}
                   </div>
                   <Button
                     size="sm"
                     variant="tertiary"
                     onClick={() => save(preference.id)}
-                    disabled={preference.locked}
+                    disabled={preference.locked || pending}
                   >
                     {t("Toggle in-app")}
                   </Button>
@@ -1198,7 +1347,7 @@ function LearnerNotificationsContent({ data }: { data: LearnerNotificationsPaylo
             <p className={styles.muted}>
               {data.quietHours.from}–{data.quietHours.to} · {data.quietHours.timeZone}
             </p>
-            <p className={styles.muted}>{data.quietHours.note}</p>
+            <p className={styles.muted}>{t(data.quietHours.note)}</p>
           </Card>
         </div>
       </div>
@@ -1236,7 +1385,7 @@ function VerificationContent({ data }: { data: VerificationPayload }) {
         />
       </Card>
       <Alert tone="info" title={t("Privacy")}>
-        {data.privacyNote}
+        {t(data.privacyNote)}
       </Alert>
     </div>
   );

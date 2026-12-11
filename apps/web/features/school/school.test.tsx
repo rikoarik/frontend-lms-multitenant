@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { AppProviders } from "@/lib/api/context";
+import { PortError } from "@/lib/api/errors";
+import type { SchoolAttendancePayload } from "@/lib/api/types";
+import { I18nProvider } from "@/lib/i18n/provider";
 import { createDemoRuntime } from "@/mocks/adapter";
+import { SchoolAttendanceScreen } from "./screens";
+
+vi.mock("next/navigation", () => ({ useParams: () => ({ slug: "nusantara" }) }));
 
 const runtime = () => createDemoRuntime();
 
@@ -80,6 +89,112 @@ describe("FE10 attendance and report cards", () => {
       reason: "Term close approved by the principal",
     });
     expect(published.status).toBe("published");
+  });
+});
+
+describe("SC-03 live register recovery", () => {
+  async function chooseOption(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    try {
+      await user.click(await screen.findByLabelText(label, { exact: true }));
+      await user.click(screen.getByRole("option", { name: option }));
+    } finally {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", descriptor);
+      else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    }
+  }
+
+  async function setup() {
+    const { ports } = runtime();
+    const session = await ports.demo?.switchIdentity("u_rani");
+    const demo = await ports.data.get("SC-03");
+    const register: SchoolAttendancePayload = {
+      ...demo,
+      date: "2026-12-01",
+      manualEntry: { learners: [{ id: "ada", name: "Ada Learner" }], canRecord: true },
+    };
+    const read = vi.spyOn(ports.data, "get");
+    const save = vi.spyOn(ports.actions, "correctSchoolAttendance");
+    const user = userEvent.setup();
+    const show = (locale: "en" | "id" = "en") => render(
+      <I18nProvider initialLocale={locale}>
+        <AppProviders initialSession={session} runtime={{ demo: false, ports }}>
+          <SchoolAttendanceScreen />
+        </AppProviders>
+      </I18nProvider>,
+    );
+    return { register, read, save, user, show };
+  }
+
+  it("retries the failed date but can return to the last loaded pair without reusing stale data", async () => {
+    const { register, read, save, user, show } = await setup();
+    const failedDate = "2026-12-02";
+    const error = new PortError("offline", "Register connection failed.");
+    let completeRecovery: (value: SchoolAttendancePayload) => void = () => undefined;
+    const recovery = new Promise<SchoolAttendancePayload>((resolve) => { completeRecovery = resolve; });
+    read.mockResolvedValueOnce(register)
+      .mockRejectedValueOnce(error)
+      .mockRejectedValueOnce(error)
+      .mockReturnValueOnce(recovery);
+    show();
+
+    const date = await screen.findByLabelText("Attendance date");
+    await chooseOption(user, "Learner", "Ada Learner");
+    const record = () => screen.queryByRole("button", { name: "Record attendance" });
+    expect(record()).toBeEnabled();
+    fireEvent.change(date, { target: { value: failedDate } });
+    expect(record()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "View date" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Register connection failed.");
+    expect(record()).not.toBeInTheDocument();
+    expect(screen.queryByText(`${register.classLabel} · ${register.date}`)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    const back = await screen.findByRole("button", { name: "Return to last loaded register" });
+    expect(read).toHaveBeenNthCalledWith(3, "SC-03", {
+      tenantSlug: "nusantara", id: register.classId, filter: failedDate,
+    });
+    back.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Loading attendance")).toBeInTheDocument();
+    expect(record()).not.toBeInTheDocument();
+    expect(read).toHaveBeenNthCalledWith(4, "SC-03", {
+      tenantSlug: "nusantara", id: register.classId, filter: register.date,
+    });
+
+    completeRecovery({ ...register, manualEntry: { learners: [], canRecord: true } });
+    expect(await screen.findByLabelText("Attendance date")).toHaveValue(register.date);
+    expect(screen.getByLabelText("Learner", { exact: true })).toBeDisabled();
+    expect(record()).toBeDisabled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("offers no return on the initial failure and localizes the control once a class has loaded", async () => {
+    const { register, read, user, show } = await setup();
+    const otherClass = { id: "other-class", label: "Other class" };
+    read.mockRejectedValueOnce(new PortError("offline", "Initial register failed."))
+      .mockResolvedValueOnce({ ...register, classOptions: [...(register.classOptions ?? []), otherClass] })
+      .mockRejectedValueOnce(new PortError("not_found", "Other class is no longer available."))
+      .mockResolvedValueOnce(register);
+    show("id");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Initial register failed.");
+    const backLabel = "Kembali ke daftar absensi terakhir";
+    expect(screen.queryByRole("button", { name: backLabel })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Coba lagi" }));
+    await chooseOption(user, "Kelas", otherClass.label);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Other class is no longer available.");
+    await user.click(screen.getByRole("button", { name: backLabel }));
+    await waitFor(() => expect(read).toHaveBeenNthCalledWith(4, "SC-03", {
+      tenantSlug: "nusantara", id: register.classId, filter: register.date,
+    }));
+    expect(await screen.findByLabelText("Tanggal absensi")).toHaveValue(register.date);
+    expect(screen.getByLabelText("Kelas", { exact: true })).toHaveTextContent(register.classLabel);
+    const record = screen.getByRole("button", { name: "Catat absensi" });
+    expect(record).toBeDisabled();
+    await chooseOption(user, "Pembelajar", "Ada Learner");
+    expect(record).toBeEnabled();
   });
 });
 

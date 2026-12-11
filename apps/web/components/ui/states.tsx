@@ -78,6 +78,7 @@ export function EmptyState({
 }
 
 const errorIconTone: Record<PortErrorCode, string | undefined> = {
+  session_expired: styles.stateIconWarning,
   denied: styles.stateIconWarning,
   not_found: styles.stateIconInfo,
   timeout: styles.stateIconWarning,
@@ -106,6 +107,7 @@ export function ErrorState({
   const t = useT();
   const copy = portErrorCopy[code] ?? portErrorCopy.error;
   const destination: Partial<Record<PortErrorCode, string>> = {
+    session_expired: "/auth/sign-in",
     denied: "/account/workspaces",
     suspended: "/account/workspaces",
     quota: "/account/workspaces",
@@ -121,8 +123,8 @@ export function ErrorState({
         <Icon name={code === "offline" ? "wifi-off" : code === "denied" ? "lock" : "alert"} size={24} />
       </span>
       <TitleTag className={styles.stateTitle}>{t(copy.title)}</TitleTag>
-      <p className={styles.stateDesc}>{message ?? t(copy.description)}</p>
-      {context ? <p className={styles.metricDef}>{context}</p> : null}
+      <p className={styles.stateDesc}>{message ? t(message) : t(copy.description)}</p>
+      {context ? <p className={styles.metricDef}>{t(context)}</p> : null}
       <div className={styles.stateActions}>
         {RETRYABLE_CODES.has(code) && onRetry ? (
           <Button variant="primary" icon="refresh" onClick={onRetry}>
@@ -146,7 +148,7 @@ export function LoadingState({ label, rows = 4 }: { label?: string; rows?: numbe
   const t = useT();
   return (
     <div aria-busy="true" aria-live="polite">
-      <span className="visually-hidden">{label ?? t("Loading")}</span>
+      <span className="visually-hidden">{label ? t(label) : t("Loading")}</span>
       <div className={cx(styles.skeleton, styles.skeletonTitle)} />
       {Array.from({ length: rows }, (_, index) => (
         <div

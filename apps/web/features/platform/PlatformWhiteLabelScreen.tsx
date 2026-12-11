@@ -8,6 +8,7 @@ import { Card, DataTable, PageHeader } from "@/components/ui/layout";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/forms";
+import { useT } from "@/lib/i18n/provider";
 import { AccessNotice } from "./shared";
 import styles from "./platform.module.css";
 
@@ -21,6 +22,7 @@ export function PlatformWhiteLabelScreen() {
 }
 
 function WhiteLabelContent({ data, reload }: { data: PlatformWhiteLabelPayload; reload: () => void }) {
+  const t = useT();
   const ports = usePorts();
   const [tenantId, setTenantId] = useState(data.request.tenantOptions[0]?.value ?? "");
   const [packageName, setPackageName] = useState("");
@@ -64,10 +66,10 @@ function WhiteLabelContent({ data, reload }: { data: PlatformWhiteLabelPayload; 
         meta={
           <>
             <Badge tone="neutral">{data.access.roleLabel}</Badge>
-            <span>As of {data.asOf}</span>
+            <span>{t("As of {asOf}", { asOf: data.asOf })}</span>
             {data.summary.map((item) => (
               <Badge key={item.label} tone={item.tone}>
-                {item.label}: {item.count}
+                {`${t(item.label)}: ${item.count}`}
               </Badge>
             ))}
           </>
@@ -132,10 +134,10 @@ function WhiteLabelContent({ data, reload }: { data: PlatformWhiteLabelPayload; 
               />
             </Field>
           </div>
-          <ul className={styles.grantList} aria-label="Build requirements">
+          <ul className={styles.grantList} aria-label={t("Build requirements")}>
             {data.request.requirements.map((item) => (
               <li key={item} className={styles.grantRow}>
-                <p className={styles.muted}>{item}</p>
+                <p className={styles.muted}>{t(item)}</p>
               </li>
             ))}
           </ul>
@@ -147,16 +149,18 @@ function WhiteLabelContent({ data, reload }: { data: PlatformWhiteLabelPayload; 
             >
               {data.request.confirmLabel}
             </Button>
-            <span className={styles.muted}>{data.request.disabledReason}</span>
+            {data.request.disabledReason ? (
+              <span className={styles.muted}>{t(data.request.disabledReason)}</span>
+            ) : null}
           </div>
         </Card>
         <div className={styles.disclaimer}>
-          <p className={styles.grantTitle}>{data.disclaimer.title}</p>
-          <p className={styles.muted}>{data.disclaimer.body}</p>
+          <p className={styles.grantTitle}>{t(data.disclaimer.title)}</p>
+          <p className={styles.muted}>{t(data.disclaimer.body)}</p>
           <ul className={styles.grantList}>
             {data.disclaimer.points.map((point) => (
               <li key={point}>
-                <p className={styles.muted}>{point}</p>
+                <p className={styles.muted}>{t(point)}</p>
               </li>
             ))}
           </ul>
@@ -179,8 +183,8 @@ function WhiteLabelContent({ data, reload }: { data: PlatformWhiteLabelPayload; 
       >
         <div className={styles.stack}>
           <Alert tone="warning" title="Store approval is not promised">
-            A queued build can still be rejected by the store. No release date is promised and nothing is built in this
-            demo.
+            A queued build can still be rejected by the store. No release date is promised and no build starts from
+            this request.
           </Alert>
           <Field label="Confirmation note" htmlFor="wl-confirm-note" hint="The reason recorded above is submitted with the request.">
             <Textarea
@@ -192,8 +196,8 @@ function WhiteLabelContent({ data, reload }: { data: PlatformWhiteLabelPayload; 
             />
           </Field>
           <p className={styles.muted}>
-            {data.request.tenantOptions.find((option) => option.value === tenantId)?.label ?? "Tenant"} ·{" "}
-            {packageName || "Unnamed package"} · {platform}
+            {data.request.tenantOptions.find((option) => option.value === tenantId)?.label ?? t("Tenant")} ·{" "}
+            {packageName || t("Unnamed package")} · {platform}
           </p>
         </div>
       </ConfirmDialog>

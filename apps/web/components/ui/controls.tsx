@@ -71,24 +71,25 @@ export function Button({
 }: ButtonBase & ButtonHTMLAttributes<HTMLButtonElement>) {
   const t = useT();
   const label = typeof children === "string" ? t(children) : children;
+  const reason = disabledReason ? t(disabledReason) : undefined;
   const describedId = useId();
-  const described = disabledReason ? describedId : undefined;
+  const described = reason ? describedId : undefined;
   return (
     <>
       <button
-        type="button"
+        {...props}
+        type={props.type ?? "button"}
         className={classes({ variant, size, fullWidth, className, children })}
         aria-busy={loading || undefined}
         aria-describedby={described}
-        title={disabledReason}
-        disabled={props.disabled || loading || Boolean(disabledReason)}
-        {...props}
+        title={reason}
+        disabled={props.disabled || loading || Boolean(reason)}
       >
         {content({ icon, iconAfter, loading, size, children: label }, t("Working…"))}
       </button>
-      {disabledReason ? (
+      {reason ? (
         <span id={describedId} className="visually-hidden">
-          {disabledReason}
+          {reason}
         </span>
       ) : null}
     </>
@@ -108,16 +109,17 @@ export function ButtonLink({
 }: ButtonBase & { href: string; disabledReason?: string }) {
   const t = useT();
   const label = typeof children === "string" ? t(children) : children;
-  if (disabledReason) {
+  const reason = disabledReason ? t(disabledReason) : undefined;
+  if (reason) {
     return (
       <span
         className={classes({ variant, size, fullWidth, className, children })}
         aria-disabled="true"
-        title={disabledReason}
+        title={reason}
         role="link"
       >
         {content({ icon, iconAfter, size, children: label }, t("Working…"))}
-        <span className="visually-hidden"> ({disabledReason})</span>
+        <span className="visually-hidden"> ({reason})</span>
       </span>
     );
   }
@@ -234,10 +236,11 @@ export function SegmentedProgress({
   label: string;
   segments?: number;
 }) {
+  const t = useT();
   const clamped = Math.min(100, Math.max(0, Math.round(value)));
   const filled = Math.round((clamped / 100) * segments);
   return (
-    <div className={styles.segMeter} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={clamped}>
+    <div className={styles.segMeter} role="progressbar" aria-label={t(label)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={clamped}>
       <div className={styles.segTicks} aria-hidden="true">
         {Array.from({ length: segments }, (_, index) => (
           <span
@@ -279,8 +282,8 @@ export function Segmented<T extends string>({
             option.value === value && styles.segmentActive,
           )}
           aria-pressed={option.value === value}
-          aria-label={option.ariaLabel}
-          title={option.ariaLabel}
+          aria-label={option.ariaLabel ? t(option.ariaLabel) : undefined}
+          title={option.ariaLabel ? t(option.ariaLabel) : undefined}
           onClick={() => onChange(option.value)}
           disabled={disabled}
         >

@@ -334,6 +334,7 @@
 
 .sidebarScroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
@@ -436,8 +437,10 @@
 .sidebarFooter {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: var(--space-1);
   padding: var(--space-3);
+  background: var(--color-sidebar-bg);
   border-top: var(--border-width) solid var(--color-studio-line);
 }
 
@@ -1099,19 +1102,14 @@
   padding-bottom: var(--space-10);
 }
 
-.publicFooterMonument {
-  font-family: var(--font-editorial);
-  font-size: var(--text-wordmark-size);
-  line-height: var(--text-wordmark-line);
-  font-weight: var(--text-wordmark-weight);
-  letter-spacing: var(--text-wordmark-tracking);
-  color: var(--color-ink-deep);
-  user-select: none;
+/* Keep the floating support button clear of the footer links. */
+.publicFooterWithFab .publicFooterInner {
+  padding-bottom: var(--space-20);
 }
 
 .publicFooterBar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-6);
   flex-wrap: wrap;
@@ -1119,11 +1117,18 @@
   border-top: var(--border-width) solid var(--color-studio-line);
 }
 
+.publicFooterColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0, 1fr));
+  gap: var(--space-10);
+  align-items: start;
+}
+
 .publicFooterMeta {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  max-width: var(--size-prose-max);
+  max-width: 40ch;
 }
 
 .publicFooterBrand {
@@ -1131,23 +1136,58 @@
   font-weight: var(--weight-semibold);
 }
 
-.publicFooterLinks {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
+.publicFooterGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
 }
 
-.publicFooterLinks a {
+.publicFooterGroupTitle {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-meta-size);
+  line-height: var(--text-meta-line);
+  font-weight: var(--weight-semibold);
+}
+
+.publicFooterGroup a {
   display: inline-flex;
   align-items: center;
   min-height: var(--size-control-sm);
   color: var(--color-text-secondary);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
   transition: color var(--motion-hover) var(--motion-ease-out);
 }
 
-.publicFooterLinks a:hover {
+.publicFooterGroup a:hover,
+.publicFooterGroup a:focus-visible {
   color: var(--color-ink-deep);
   text-decoration: underline;
+}
+
+.publicFooterCopyright,
+.publicFooterStatus {
+  color: var(--color-text-muted);
+  font-size: var(--text-meta-size);
+  line-height: var(--text-meta-line);
+}
+
+.publicFooterStatus {
+  font-family: var(--font-mono);
+}
+
+@media (max-width: 1023px) {
+  .publicFooterColumns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .publicFooterMeta {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1268,8 +1308,19 @@
     display: inline-flex;
   }
 
-  .brand {
-    padding-right: var(--space-8);
+  .drawerCloseButton {
+    display: inline-grid;
+    place-items: center;
+    width: var(--size-control-sm);
+    height: var(--size-control-sm);
+    margin-left: auto;
+    flex: none;
+    padding: 0;
+    background: var(--color-surface);
+    border: var(--border-width) solid var(--color-studio-line-strong);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-secondary);
+    cursor: pointer;
   }
 
   .topbar {
@@ -1346,9 +1397,7 @@
   }
 
   .publicNav a.publicCta {
-    min-height: var(--size-control);
-    padding: 0 var(--space-3);
-    font-size: var(--text-meta-size);
+    display: none;
   }
 
   .publicMenuButton {
@@ -1383,12 +1432,18 @@
     padding-top: var(--space-6);
   }
 
+  .crumbRoot,
+  .crumbRootSep,
   .crumbs .crumbWrap:not(:last-child) {
     display: none;
   }
 }
 
 /* Collapsible sidebar rail (desktop only). All values come from the token layer. */
+
+.drawerCloseButton {
+  display: none;
+}
 
 .collapseButton {
   display: none;

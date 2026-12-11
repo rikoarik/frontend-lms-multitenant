@@ -152,6 +152,11 @@
   color: var(--color-text-secondary);
 }
 
+.lessonText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .answer {
   font-family: var(--font-mono);
   font-size: var(--text-meta-size);

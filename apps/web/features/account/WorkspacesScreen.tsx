@@ -7,9 +7,40 @@ import type { InvitationVM, MembershipVM, WorkspacesPayload } from "@/lib/api/ty
 import { Badge, Button, ButtonLink } from "@/components/ui/controls";
 import { Card, PageHeader } from "@/components/ui/layout";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { actionErrorMessage } from "@/lib/api/action-error";
+import { useI18n } from "@/lib/i18n/provider";
+import { PRESET_LABELS } from "@/lib/navigation";
+import { setupHref } from "@/lib/auth-entry";
 import styles from "./account.module.css";
+
+const LIFECYCLE_LABEL: Record<MembershipVM["lifecycle"], string> = {
+  provisioning: "Provisioning",
+  trial: "Trial",
+  active: "Active",
+  past_due: "Past due",
+  restricted: "Restricted",
+  suspended: "Suspended",
+  archived: "Archived",
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  branch_admin: "Branch admin",
+  instructor: "Instructor",
+  evaluator: "Evaluator",
+  finance: "Finance",
+  moderator: "Moderator",
+  guardian: "Guardian",
+  learner: "Learner",
+};
+
+const MODE_DISPLAY: Record<string, string> = {
+  manage: "Manage",
+  teach: "Teach",
+  learn: "Learn",
+};
 
 function lifecycleTone(
   lifecycle: MembershipVM["lifecycle"],
@@ -43,9 +74,10 @@ export function WorkspacesScreen() {
 }
 
 function WorkspacesContent({ data, reload, onNotice }: { data: WorkspacesPayload; reload: () => void; onNotice: (notice: { tone: "success" | "danger" | "info"; text: string }) => void }) {
+  const { t, locale } = useI18n();
   const ports = usePorts();
   const router = useRouter();
-  const { activeMembership, switchTenant, busy } = useApp();
+  const { activeMembership, switchTenant, refreshSession, busy, isDemo } = useApp();
   const [pendingInvite, setPendingInvite] = useState<string | null>(null);
 
   const openWorkspace = async (membership: MembershipVM) => {
@@ -74,6 +106,9 @@ function WorkspacesContent({ data, reload, onNotice }: { data: WorkspacesPayload
         ? await ports.actions.acceptInvitation(invitation.id)
         : await ports.actions.declineInvitation(invitation.id);
       onNotice({ tone: result.status === "expired" ? "danger" : "success", text: result.message });
+      // Accepting adds a membership server-side; refresh the app session so the
+      // new workspace is usable without signing in again.
+      if (accept) await refreshSession().catch(() => undefined);
       reload();
     } catch (error) {
       onNotice({ tone: "danger", text: actionErrorMessage(error, "The invitation response could not be recorded.") });
@@ -88,17 +123,27 @@ function WorkspacesContent({ data, reload, onNotice }: { data: WorkspacesPayload
     <div className={styles.page}>
       <PageHeader
         title="Workspaces & invitations"
-        description={`${data.memberships.length} ${plural("en", data.memberships.length, "membership", "memberships")} · ${pendingCount} pending ${plural("en", pendingCount, "invitation", "invitations")}`}
-        actions={
+        description={isDemo ? t("{membershipsCount} {membershipWord} · {pendingCount} pending {invitationWord}", {
+          membershipsCount: data.memberships.length,
+          membershipWord: data.memberships.length === 1 ? t("membership") : t("memberships"),
+          pendingCount,
+          invitationWord: pendingCount === 1 ? t("invitation") : t("invitations"),
+        }) : t("{membershipsCount} {membershipWord}", {
+          membershipsCount: data.memberships.length,
+          membershipWord: data.memberships.length === 1 ? t("membership") : t("memberships"),
+        })}
+        actions={data.canCreate ? (
           <ButtonLink href="/onboarding/setup" variant="primary" icon="plus">
             Create workspace
           </ButtonLink>
-        }
+        ) : !isDemo ? (
+          <ButtonLink href={setupHref} variant="secondary">Verify your email</ButtonLink>
+        ) : undefined}
       />
 
       <section aria-labelledby="memberships-title">
         <h2 id="memberships-title" className={styles.sectionTitle}>
-          Your memberships
+          {t("Your memberships")}
         </h2>
         <div className={styles.membershipGrid}>
           {data.memberships.map((membership) => {
@@ -112,21 +157,26 @@ function WorkspacesContent({ data, reload, onNotice }: { data: WorkspacesPayload
                   <div>
                     <h3 className={styles.membershipName}>{membership.tenantName}</h3>
                     <p className={styles.membershipMeta}>
-                      {membership.planName} · {membership.branches.length} branch
-                      {membership.branches.length === 1 ? "" : "es"}
+                      {t(membership.planName)} · {membership.branches.length}{" "}
+                      {membership.branches.length === 1 ? t("branch") : t("branches")}
                     </p>
                   </div>
                   {current ? <Badge tone="accent">Current</Badge> : null}
                 </div>
                 <div className={styles.badgeRow}>
-                  <Badge tone={lifecycleTone(membership.lifecycle)}>{membership.lifecycle.replaceAll("_", " ")}</Badge>
-                  <Badge tone="neutral">{membership.preset.replaceAll("_", " ")}</Badge>
+                  <Badge tone={lifecycleTone(membership.lifecycle)}>{LIFECYCLE_LABEL[membership.lifecycle]}</Badge>
+                  <Badge tone="neutral">{PRESET_LABELS[membership.preset]}</Badge>
                 </div>
                 <p className={styles.membershipMeta}>
-                  Roles: {membership.roles.join(", ")} · Modes: {membership.modes.join(", ")}
+                  {t("Roles: {roles} · Modes: {modes}", {
+                    roles: membership.roles.map((role) => t(ROLE_LABEL[role] ?? role)).join(", "),
+                    modes: membership.modes.map((mode) => t(MODE_DISPLAY[mode] ?? mode)).join(", "),
+                  })}
                 </p>
                 {membership.trialEndsAt ? (
-                  <p className={styles.membershipMeta}>Trial ends {formatDate(membership.trialEndsAt)}</p>
+                  <p className={styles.membershipMeta}>
+                    {t("Trial ends {date}", { date: formatDate(membership.trialEndsAt, locale) })}
+                  </p>
                 ) : null}
                 <div className={styles.actions}>
                   <Button
@@ -144,8 +194,9 @@ function WorkspacesContent({ data, reload, onNotice }: { data: WorkspacesPayload
           {data.memberships.length === 0 ? (
             <Card title="No memberships">
               <p className={styles.dataText}>
-                Your account exists globally but has no active organization membership. Use an invitation or create a
-                workspace.
+                {t(
+                  "Your account exists globally but has no active organization membership. Use an invitation or create a workspace.",
+                )}
               </p>
             </Card>
           ) : null}
@@ -154,7 +205,7 @@ function WorkspacesContent({ data, reload, onNotice }: { data: WorkspacesPayload
 
       <section aria-labelledby="invitations-title">
         <h2 id="invitations-title" className={styles.sectionTitle}>
-          Invitations
+          {t("Invitations")}
         </h2>
         <div className={styles.stack}>
           {data.invitations.map((invitation) => (
@@ -163,7 +214,11 @@ function WorkspacesContent({ data, reload, onNotice }: { data: WorkspacesPayload
                 <div>
                   <p className={styles.membershipName}>{invitation.tenantName}</p>
                   <p className={styles.membershipMeta}>
-                    Invited by {invitation.invitedBy} as {invitation.role} · expires {formatDateTime(invitation.expiresAt)}
+                    {t("Invited by {by} as {role} · expires {at}", {
+                      by: invitation.invitedBy,
+                      role: t(invitation.role),
+                      at: formatDateTime(invitation.expiresAt, locale),
+                    })}
                   </p>
                 </div>
                 <Badge tone={invitation.status === "accepted" ? "success" : invitation.status === "pending" ? "warning" : "neutral"}>
@@ -199,21 +254,25 @@ function WorkspacesContent({ data, reload, onNotice }: { data: WorkspacesPayload
             </Card>
           ))}
           {data.invitations.length === 0 ? (
-            <p className={styles.dataText}>No invitations. New invitations appear after an administrator verifies your email.</p>
+            <p className={styles.dataText}>{t(isDemo
+              ? "No invitations. New invitations appear after an administrator verifies your email."
+              : "No pending invitations. This list only shows invitations addressed to your verified email.")}</p>
           ) : null}
         </div>
       </section>
 
       <section aria-labelledby="recent-title">
-        <h2 id="recent-title" className={styles.sectionTitle}>
-          Recently used
+        <h2 id="recent-title" className="visually-hidden">
+          {t("Recent workspaces")}
         </h2>
         <Card title="Recent workspaces">
           <ul className={styles.recentList}>
             {data.recentTenants.map((tenant) => (
               <li key={tenant.tenantId} className={styles.recentItem}>
                 <span>{tenant.name}</span>
-                <span className={styles.recentMeta}>Last used {formatDateTime(tenant.lastUsedAt)}</span>
+                <span className={styles.recentMeta}>
+                  {t("Last used {at}", { at: formatDateTime(tenant.lastUsedAt, locale) })}
+                </span>
                 <Button
                   size="sm"
                   variant="tertiary"

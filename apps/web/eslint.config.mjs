@@ -11,6 +11,7 @@ const config = [
       "node_modules/**",
       "playwright-report/**",
       "test-results/**",
+      "promo/**",
       "lib/api/runtime.ts",
       "next-env.d.ts",
     ],

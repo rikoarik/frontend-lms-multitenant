@@ -27,6 +27,7 @@ export function ConfirmDialog({
   const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const bodyId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -40,6 +41,7 @@ export function ConfirmDialog({
       ref={ref}
       className={styles.dialog}
       aria-labelledby={titleId}
+      aria-describedby={bodyId}
       onCancel={(event) => {
         event.preventDefault();
         onCancel();
@@ -49,11 +51,11 @@ export function ConfirmDialog({
         <h2 id={titleId} className={styles.dialogTitle}>
           {t(title)}
         </h2>
-        <Button variant="tertiary" size="sm" aria-label={t("Close dialog")} onClick={onCancel}>
+        <Button variant="tertiary" size="sm" aria-label={t("Close dialog")} onClick={onCancel} disabled={pending}>
           {t("Close")}
         </Button>
       </div>
-      <div className={styles.dialogBody}>{typeof children === "string" ? t(children) : children}</div>
+      <div id={bodyId} className={styles.dialogBody}>{typeof children === "string" ? t(children) : children}</div>
       <div className={styles.dialogFooter}>
         <Button variant="secondary" onClick={onCancel} disabled={pending}>
           {t("Cancel")}

@@ -950,8 +950,28 @@ function nusantaraFixture(): TenantFixture {
         statusLabel: "Graded",
         incident: null,
         answers: [
-          { id: "ans_1", prompt: "Solve 2x + 3 = 11.", answer: "x = 4", correctAnswer: "x = 4", points: 2, awarded: 2, flag: "objective", flagLabel: "Objective" },
-          { id: "ans_2", prompt: "Explain why both sides change equally.", answer: "Because we subtract three from each side, then divide each side by two.", correctAnswer: "The same operation must be applied to both sides to keep the equality.", points: 5, awarded: 4, flag: "manual", flagLabel: "Manual review" },
+          {
+            id: "ans_1",
+            questionId: "q_ans_1",
+            prompt: "Solve 2x + 3 = 11.",
+            answer: "x = 4",
+            correctAnswer: "x = 4",
+            points: 2,
+            awarded: 2,
+            flag: "objective",
+            flagLabel: "Objective",
+          },
+          {
+            id: "ans_2",
+            questionId: "q_ans_2",
+            prompt: "Explain why both sides change equally.",
+            answer: "Because we subtract three from each side, then divide each side by two.",
+            correctAnswer: "The same operation must be applied to both sides to keep the equality.",
+            points: 5,
+            awarded: 4,
+            flag: "manual",
+            flagLabel: "Manual review",
+          },
         ],
         rubric: [
           { criterion: "Mathematical accuracy", max: 50, awarded: 42, note: "One arithmetic slip in the second step." },
@@ -991,8 +1011,28 @@ function nusantaraFixture(): TenantFixture {
         statusLabel: "Ungraded",
         incident: null,
         answers: [
-          { id: "ans_3", prompt: "Solve 6/8 as a decimal.", answer: "0,75", correctAnswer: "0.75", points: 1, awarded: null, flag: "objective", flagLabel: "Objective" },
-          { id: "ans_4", prompt: "Select every equivalent expression.", answer: "2x + 6", correctAnswer: "2x + 6; 2x + 3 + 3", points: 3, awarded: null, flag: "manual", flagLabel: "Manual review" },
+          {
+            id: "ans_3",
+            questionId: "q_ans_3",
+            prompt: "Solve 6/8 as a decimal.",
+            answer: "0,75",
+            correctAnswer: "0.75",
+            points: 1,
+            awarded: null,
+            flag: "objective",
+            flagLabel: "Objective",
+          },
+          {
+            id: "ans_4",
+            questionId: "q_ans_4",
+            prompt: "Select every equivalent expression.",
+            answer: "2x + 6",
+            correctAnswer: "2x + 6; 2x + 3 + 3",
+            points: 3,
+            awarded: null,
+            flag: "manual",
+            flagLabel: "Manual review",
+          },
         ],
         rubric: [
           { criterion: "Mathematical accuracy", max: 50, awarded: 0, note: "" },
@@ -1037,7 +1077,17 @@ function nusantaraFixture(): TenantFixture {
           tone: "warning",
         },
         answers: [
-          { id: "ans_5", prompt: "Explain the distributive property.", answer: "You multiply the outside number by each term inside.", correctAnswer: "a(b + c) = ab + ac", points: 5, awarded: null, flag: "incident", flagLabel: "Incident hold" },
+          {
+            id: "ans_5",
+            questionId: "q_ans_5",
+            prompt: "Explain the distributive property.",
+            answer: "You multiply the outside number by each term inside.",
+            correctAnswer: "a(b + c) = ab + ac",
+            points: 5,
+            awarded: null,
+            flag: "incident",
+            flagLabel: "Incident hold",
+          },
         ],
         rubric: [
           { criterion: "Mathematical accuracy", max: 50, awarded: 0, note: "" },
@@ -1077,7 +1127,18 @@ function nusantaraFixture(): TenantFixture {
         statusLabel: "Ungraded",
         incident: null,
         answers: [
-          { id: "ans_6", prompt: "Describe two safety checks before heating a liquid.", answer: "Point away and use goggles.", correctAnswer: "Point the tube away from people; use goggles and a holder; never fill more than one third.", points: 5, awarded: null, flag: "manual", flagLabel: "Manual review" },
+          {
+            id: "ans_6",
+            questionId: "q_ans_6",
+            prompt: "Describe two safety checks before heating a liquid.",
+            answer: "Point away and use goggles.",
+            correctAnswer:
+              "Point the tube away from people; use goggles and a holder; never fill more than one third.",
+            points: 5,
+            awarded: null,
+            flag: "manual",
+            flagLabel: "Manual review",
+          },
         ],
         rubric: [
           { criterion: "Observation record", max: 50, awarded: 0, note: "" },
@@ -1761,7 +1822,17 @@ function auroraFixture(): TenantFixture {
         statusLabel: "Graded",
         incident: null,
         answers: [
-          { id: "ans_a1", prompt: "Where is the nearest first-aid kit?", answer: "At the reception desk", correctAnswer: "At the reception desk", points: 2, awarded: 2, flag: "objective", flagLabel: "Objective" },
+          {
+            id: "ans_a1",
+            questionId: "q_ans_a1",
+            prompt: "Where is the nearest first-aid kit?",
+            answer: "At the reception desk",
+            correctAnswer: "At the reception desk",
+            points: 2,
+            awarded: 2,
+            flag: "objective",
+            flagLabel: "Objective",
+          },
         ],
         rubric: [{ criterion: "Safety understanding", max: 100, awarded: 90, note: "Specific and correct." }],
         feedbackDraft: "Clear walkthrough. Add the incident channel name next time.",
@@ -2167,6 +2238,7 @@ export function buildCourseCatalog(ctx: LearningContextInput, state: LearningSta
   const rows = summaries.map((course) => ({
     id: course.id,
     href: `/t/${ctx.tenant.slug}/learning/courses?id=${course.id}`,
+    actionLabel: `Open ${course.title}`,
     cells: {
       course: { text: course.title, sub: course.owner, kind: "strong" as const },
       status: { text: course.statusLabel, kind: "badge" as const, tone: course.tone },
@@ -3020,6 +3092,7 @@ export function buildCalendar(
     events,
     agenda: [...agendaMap.entries()].map(([date, items]) => ({ date, label: date, events: items })),
     announcement: {
+      canAuthor: true,
       subject: "Algebra check-in opens Thursday",
       body: "Your check-in opens at 07:00 Asia/Jakarta and closes at 21:00. Bring a calculator and your formula sheet.",
       audience: "offering",
@@ -3373,6 +3446,7 @@ export function buildTeachOverview(
       courses.map((course) => ({
         id: course.id,
         href: `/t/${ctx.tenant.slug}/learning/courses?id=${course.id}`,
+        actionLabel: `Open ${course.title}`,
         cells: {
           course: { text: course.title, sub: course.owner, kind: "strong" as const },
           status: { text: course.statusLabel, kind: "badge" as const, tone: course.tone },

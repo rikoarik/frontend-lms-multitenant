@@ -8,6 +8,7 @@ import { Alert, EmptyState, ErrorState, LoadingState } from "@/components/ui/sta
 import { Chart, Checklist, Tabs, Timeline } from "@/components/ui/feedback";
 import { Checkbox, Field, Input, SearchInput, Select, Textarea } from "@/components/ui/forms";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { useT } from "@/lib/i18n/provider";
 import styles from "./gallery.module.css";
 
 const table = {
@@ -68,6 +69,7 @@ const chart = {
 };
 
 export function GalleryScreen() {
+  const t = useT();
   const [segment, setSegment] = useState("one");
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState(true);
@@ -83,7 +85,7 @@ export function GalleryScreen() {
         />
 
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Buttons and badges</h2>
+          <h2 className={styles.sectionTitle}>{t("Buttons and badges")}</h2>
           <div className={styles.row}>
             <Button variant="primary">Primary</Button>
             <Button variant="secondary">Secondary</Button>
@@ -118,7 +120,7 @@ export function GalleryScreen() {
         </section>
 
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Metrics and charts</h2>
+          <h2 className={styles.sectionTitle}>{t("Metrics and charts")}</h2>
           <div className={styles.metrics}>
             <MetricCard label="Active learners" value="1,840" delta="4.2%" trend="up" definition="Distinct learners with activity" period="last 30 days" />
             <MetricCard label="Completion" value="72" unit="%" delta="1.1%" trend="flat" definition="Completed enrollments ÷ active enrollments" period="rolling 30 days" />
@@ -128,7 +130,7 @@ export function GalleryScreen() {
         </section>
 
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Forms</h2>
+          <h2 className={styles.sectionTitle}>{t("Forms")}</h2>
           <div className={styles.grid2}>
             <Card title="Field states">
               <div className={styles.stack}>
@@ -164,12 +166,12 @@ export function GalleryScreen() {
         </section>
 
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Data table</h2>
+          <h2 className={styles.sectionTitle}>{t("Data table")}</h2>
           <DataTable table={table} />
         </section>
 
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>States</h2>
+          <h2 className={styles.sectionTitle}>{t("States")}</h2>
           <div className={styles.grid2}>
             <Card title="Empty">
               <EmptyState title="No offerings yet" description="Create an offering to schedule the first cohort." action={<Button variant="primary" disabledReason="Gallery only: no offering is created here.">Create offering</Button>} />
@@ -192,7 +194,7 @@ export function GalleryScreen() {
         </section>
 
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Checklist, timeline and dialog</h2>
+          <h2 className={styles.sectionTitle}>{t("Checklist, timeline and dialog")}</h2>
           <div className={styles.grid2}>
             <Card title="Checklist">
               <Checklist

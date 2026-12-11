@@ -1,7 +1,7 @@
 "use client";
 
 import { Children, createContext, isValidElement, useContext, useId, useMemo, useState } from "react";
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import type { InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { cx } from "@/lib/ui/cx";
 import { Dropdown, type DropdownOption } from "./dropdown";
 import { Icon } from "./icons";
@@ -21,6 +21,7 @@ export function Field({
   htmlFor,
   hint,
   error,
+  liveFeedback,
   required,
   children,
 }: {
@@ -28,17 +29,20 @@ export function Field({
   htmlFor: string;
   hint?: string;
   error?: string;
+  liveFeedback?: { message: string; tone?: "success" | "danger" };
   required?: boolean;
   children: ReactNode;
 }) {
   const t = useT();
   const hintId = useId();
   const errorId = useId();
-  const describedBy = error ? errorId : hint ? hintId : undefined;
+  const describedBy = error ? errorId : hint || liveFeedback ? hintId : undefined;
+  const feedbackClass = liveFeedback?.tone === "success" ? styles.successText
+    : liveFeedback?.tone === "danger" ? styles.errorText : styles.hint;
 
   const a11y: FieldA11y = {
     describedBy,
-    invalid: Boolean(error),
+    invalid: Boolean(error) || liveFeedback?.tone === "danger",
     required: Boolean(required),
   };
 
@@ -58,7 +62,12 @@ export function Field({
         <span id={errorId} className={styles.errorText} role="alert">
           {t(error)}
         </span>
-      ) : hint ? (
+      ) : null}
+      {liveFeedback ? (
+        <span id={hintId} className={feedbackClass} role="status" hidden={Boolean(error)}>
+          {t(liveFeedback.message)}
+        </span>
+      ) : !error && hint ? (
         <span id={hintId} className={styles.hint}>
           {t(hint)}
         </span>
@@ -67,7 +76,7 @@ export function Field({
   );
 }
 
-export function Input({ invalid, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
+export function Input({ invalid, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean; ref?: Ref<HTMLInputElement> }) {
   const t = useT();
   const field = useContext(FieldContext);
   const describedBy = props["aria-describedby"] ?? field?.describedBy;
@@ -165,6 +174,7 @@ export function Textarea({
       {...props}
       className={cx(styles.textarea, className)}
       placeholder={typeof props.placeholder === "string" ? t(props.placeholder) : props.placeholder}
+      aria-label={typeof props["aria-label"] === "string" ? t(props["aria-label"]) : props["aria-label"]}
       aria-describedby={props["aria-describedby"] ?? field?.describedBy}
       aria-invalid={props["aria-invalid"] ?? (invalid || field?.invalid || undefined)}
       required={props.required ?? field?.required}

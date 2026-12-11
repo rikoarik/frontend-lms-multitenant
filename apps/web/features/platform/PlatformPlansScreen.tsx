@@ -9,6 +9,7 @@ import { Card, DataTable, DefinitionList, PageHeader } from "@/components/ui/lay
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Field, Select, Textarea } from "@/components/ui/forms";
+import { useT } from "@/lib/i18n/provider";
 import { AccessNotice } from "./shared";
 import styles from "./platform.module.css";
 
@@ -22,6 +23,7 @@ export function PlatformPlansScreen() {
 }
 
 function PlansContent({ data, reload }: { data: PlatformPlansPayload; reload: () => void }) {
+  const t = useT();
   const ports = usePorts();
   const [fromId, setFromId] = useState(data.defaultFromId);
   const [toId, setToId] = useState(data.defaultToId);
@@ -64,11 +66,11 @@ function PlansContent({ data, reload }: { data: PlatformPlansPayload; reload: ()
       <PageHeader
         eyebrow="Platform console"
         title="Plans & entitlements"
-        description="Versioned plan catalog and entitlement diff. Publishing is a server action and changes nothing in this demo."
+        description="Versioned plan catalog and entitlement diff. Publishing is a server action that only applies to new subscriptions from the effective date."
         meta={
           <>
             <Badge tone="neutral">{data.access.roleLabel}</Badge>
-            <span>As of {data.asOf}</span>
+            <span>{t("As of {asOf}", { asOf: data.asOf })}</span>
           </>
         }
       />
@@ -95,24 +97,24 @@ function PlansContent({ data, reload }: { data: PlatformPlansPayload; reload: ()
             <div className={styles.filterRow}>
               <div className={styles.filterField}>
                 <label className={styles.filterLabel} htmlFor="plan-from">
-                  From
+                  {t("From")}
                 </label>
                 <Select id="plan-from" value={from.id} onChange={(event) => setFromId(event.target.value)}>
                   {data.plans.map((plan) => (
                     <option key={plan.id} value={plan.id}>
-                      {plan.versionLabel} · {plan.statusLabel}
+                      {`${plan.versionLabel} · ${t(plan.statusLabel)}`}
                     </option>
                   ))}
                 </Select>
               </div>
               <div className={styles.filterField}>
                 <label className={styles.filterLabel} htmlFor="plan-to">
-                  To
+                  {t("To")}
                 </label>
                 <Select id="plan-to" value={to.id} onChange={(event) => setToId(event.target.value)}>
                   {data.plans.map((plan) => (
                     <option key={plan.id} value={plan.id}>
-                      {plan.versionLabel} · {plan.statusLabel}
+                      {`${plan.versionLabel} · ${t(plan.statusLabel)}`}
                     </option>
                   ))}
                 </Select>
@@ -122,20 +124,20 @@ function PlansContent({ data, reload }: { data: PlatformPlansPayload; reload: ()
               <div>
                 <DefinitionList
                   items={[
-                    { label: "From", value: `${diff.from.label} (${from.statusLabel})` },
-                    { label: "To", value: `${diff.to.label} (${to.statusLabel})` },
+                    { label: "From", value: `${diff.from.label} (${t(from.statusLabel)})` },
+                    { label: "To", value: `${diff.to.label} (${t(to.statusLabel)})` },
                     { label: "Effective date", value: to.effectiveLabel },
                     { label: "Effective rule", value: diff.effectiveRule },
                     {
                       label: "Modules added",
                       value: diff.modulesAdded.length
-                        ? diff.modulesAdded.map(moduleLabel).join(", ")
+                        ? diff.modulesAdded.map((key) => t(moduleLabel(key))).join(", ")
                         : "None",
                     },
                     {
                       label: "Modules removed",
                       value: diff.modulesRemoved.length
-                        ? diff.modulesRemoved.map(moduleLabel).join(", ")
+                        ? diff.modulesRemoved.map((key) => t(moduleLabel(key))).join(", ")
                         : "None",
                     },
                     { label: "Potentially affected tenants", value: "Tenants on the published version keep it until renewal; the tenants table lists each renewal date." },
@@ -143,21 +145,21 @@ function PlansContent({ data, reload }: { data: PlatformPlansPayload; reload: ()
                 />
               </div>
               <div>
-                <p className={styles.filterLabel}>Limit changes</p>
+                <p className={styles.filterLabel}>{t("Limit changes")}</p>
                 {diff.limitChanges.length === 0 ? (
-                  <p className={styles.muted}>No numeric limit changes in this diff.</p>
+                  <p className={styles.muted}>{t("No numeric limit changes in this diff.")}</p>
                 ) : (
                   <DefinitionList
                     items={diff.limitChanges.map((change) => ({
-                      label: `${change.label} · ${change.direction}`,
+                      label: `${t(change.label)} · ${t(change.direction)}`,
                       value: `${change.from} → ${change.to}`,
                     }))}
                   />
                 )}
-                <ul className={styles.grantList} aria-label="Diff impacts">
+                <ul className={styles.grantList} aria-label={t("Diff impacts")}>
                   {diff.impacts.map((impact) => (
                     <li key={impact} className={styles.grantRow}>
-                      <p className={styles.muted}>{impact}</p>
+                      <p className={styles.muted}>{t(impact)}</p>
                     </li>
                   ))}
                 </ul>
@@ -168,7 +170,7 @@ function PlansContent({ data, reload }: { data: PlatformPlansPayload; reload: ()
                 Publish version
               </Button>
               <span className={styles.muted}>
-                {blockedReason ?? "Publishing requires confirmation, a reason and re-authentication."}
+                {blockedReason ? t(blockedReason) : t("Publishing requires confirmation and a reason.")}
               </span>
             </div>
           </Card>
@@ -177,11 +179,11 @@ function PlansContent({ data, reload }: { data: PlatformPlansPayload; reload: ()
             <ul className={styles.grantList}>
               {data.publishRequirements.map((item) => (
                 <li key={item} className={styles.grantRow}>
-                  <p className={styles.muted}>{item}</p>
+                  <p className={styles.muted}>{t(item)}</p>
                 </li>
               ))}
             </ul>
-            <p className={styles.muted}>{data.effectiveRule}</p>
+            <p className={styles.muted}>{t(data.effectiveRule)}</p>
           </Card>
         </>
       ) : (
@@ -196,33 +198,38 @@ function PlansContent({ data, reload }: { data: PlatformPlansPayload; reload: ()
 
       <ConfirmDialog
         open={confirmOpen}
-        title={`Publish ${diff?.to.label ?? "plan version"}?`}
-        confirmLabel="Confirm publish (requires re-auth)"
+        title={t("Publish {label}?", { label: diff?.to.label ?? t("plan version") })}
+        confirmLabel="Confirm publish"
         pending={pending}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => void publish()}
       >
         <div className={styles.stack}>
           <Alert tone="warning" title="This changes entitlements for new subscriptions">
-            Effective {diff?.effectiveRule} Existing tenants keep {diff?.from.label} until renewal. The server applies the
-            change only after re-authentication and a second approval.
+            {t(
+              "Effective {rule} Existing tenants keep {fromLabel} until renewal.",
+              {
+                rule: diff?.effectiveRule ? t(diff.effectiveRule) : "",
+                fromLabel: diff?.from.label ?? "",
+              },
+            )}
           </Alert>
           <DefinitionList
             items={[
               { label: "Version", value: `${diff?.from.label} → ${diff?.to.label}` },
               {
                 label: "Modules added",
-                value: diff?.modulesAdded.length ? diff.modulesAdded.map(moduleLabel).join(", ") : "None",
+                value: diff?.modulesAdded.length ? diff.modulesAdded.map((key) => t(moduleLabel(key))).join(", ") : "None",
               },
               {
                 label: "Limit changes",
                 value: diff?.limitChanges.length
-                  ? diff.limitChanges.map((change) => `${change.label}: ${change.from} → ${change.to}`).join(" · ")
+                  ? diff.limitChanges.map((change) => `${t(change.label)}: ${change.from} → ${change.to}`).join(" · ")
                   : "None",
               },
             ]}
           />
-          <Field label="Reason" htmlFor="plan-publish-reason" required hint="At least 8 characters; stored with the audit entry.">
+          <Field label="Reason" htmlFor="plan-publish-reason" required hint="At least 8 characters.">
             <Textarea
               id="plan-publish-reason"
               rows={3}
@@ -231,8 +238,8 @@ function PlansContent({ data, reload }: { data: PlatformPlansPayload; reload: ()
               placeholder="e.g. raise the AI allowance for the next billing period"
             />
           </Field>
-          <Alert tone="danger" title="Not executed in this demo">
-            No entitlement is written and no tenant is migrated. The request returns a re-authentication requirement.
+          <Alert tone="info" title="New subscriptions only">
+            Publishing freezes this version from its effective date. No tenant is migrated.
           </Alert>
         </div>
       </ConfirmDialog>

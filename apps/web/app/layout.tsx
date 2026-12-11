@@ -4,8 +4,8 @@ import "@lms/design-tokens/css";
 import "@/styles/globals.css";
 import { AppProviders } from "@/lib/api/context";
 import { DemoBannerSlot } from "@/components/shell/DemoBannerSlot";
+import { SkipLink } from "@/components/shell/SkipLink";
 import { I18nProvider } from "@/lib/i18n/provider";
-import { translate } from "@/lib/i18n/messages";
 import { getRequestLocale } from "@/lib/i18n/server";
 
 const switzer = localFont({
@@ -30,21 +30,21 @@ const azeretMono = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "Dexotic Universal LMS",
-    template: "%s · Dexotic Universal LMS",
+    default: "DexSkill",
+    template: "%s · DexSkill",
   },
   description:
     "One multi-tenant learning platform for schools, universities, training centers, companies, creators and communities. Frontend demonstration with synthetic data.",
   openGraph: {
     type: "website",
-    siteName: "Dexotic Universal LMS",
-    title: "Dexotic Universal LMS",
+    siteName: "DexSkill",
+    title: "DexSkill",
     description:
       "One learning platform for schools, universities, training centers, companies, creators and communities, with separate workspaces, roles and branding.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Dexotic Universal LMS",
+    title: "DexSkill",
     description: "One multi-tenant learning platform across six institutional sectors.",
   },
 };
@@ -65,9 +65,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body suppressHydrationWarning>
         <I18nProvider initialLocale={locale}>
           <AppProviders>
-            <a href="#main-content" className="skip-link">
-              {translate(locale, "Skip to main content")}
-            </a>
+            <SkipLink />
             <DemoBannerSlot />
             {children}
           </AppProviders>

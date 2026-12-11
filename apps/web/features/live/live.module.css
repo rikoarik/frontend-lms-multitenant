@@ -145,6 +145,10 @@
   border-inline-start: var(--border-width) solid var(--color-border-subtle);
 }
 
+.eventMeta {
+  overflow-wrap: anywhere;
+}
+
 .select {
   width: 100%;
   min-height: var(--size-control);

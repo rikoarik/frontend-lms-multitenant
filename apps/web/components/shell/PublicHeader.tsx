@@ -54,11 +54,11 @@ export function PublicHeader({ hideSectionLinks = false }: { hideSectionLinks?: 
       <div ref={sentinelRef} className={styles.scrollSentinel} aria-hidden="true" />
       <header className={styles.publicHeader} data-scrolled={scrolled ? "true" : "false"}>
         <div className={styles.publicHeaderInner}>
-          <Link href="/" className={styles.publicBrand} aria-label={t("Dexotic Universal LMS home")}>
-            <span className={styles.brandLogo}>DX</span>
+          <Link href="/" className={styles.publicBrand} aria-label={t("DexSkill home")}>
+            <span className={styles.brandLogo}>DS</span>
             <span className={styles.publicBrandText}>
-              <span className={styles.brandName}>Dexotic</span>
-              <span className={styles.brandSub}>Universal LMS</span>
+              <span className={styles.brandName}>DexSkill</span>
+              <span className={styles.brandSub}>{t("Learning platform")}</span>
             </span>
           </Link>
 

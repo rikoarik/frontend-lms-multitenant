@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useScreenData } from "@/lib/api/context";
 import { useT } from "@/lib/i18n/provider";
 import type { MarketingPayload, PresetKey, TemplateCardVM } from "@/lib/api/types";
-import { ErrorState, LoadingState } from "@/components/ui/states";
+import { Button } from "@/components/ui/controls";
+import { Alert } from "@/components/ui/states";
+import { marketingContent } from "@/lib/marketing-content";
 import { Icon } from "@/components/ui/icons";
 import { PROOF_ICONS, SECTOR_PREVIEW } from "./sectorPresets";
 import { useMarketingMotion } from "./useMarketingMotion";
@@ -13,29 +15,42 @@ import styles from "./marketing.module.css";
 
 const ACTIVITY_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
-export function MarketingScreen() {
-  const { data, status, error, reload } = useScreenData("ON-01");
+export function MarketingScreen({ liveDemoAvailable }: { liveDemoAvailable: boolean }) {
+  const { data, status, reload } = useScreenData("ON-01");
+  const t = useT();
+  const pricingNote = data?.pricingNote;
+  const pricingFeedback = status === "error" ? (
+    <div className={styles.pricingFeedback}>
+      <Alert tone="danger" action={<Button variant="secondary" onClick={reload}>Try again</Button>}>
+        Could not load the published plans.
+      </Alert>
+    </div>
+  ) : (
+    <p className={`${styles.pricingFeedback} ${styles.pricingNote}`} role="status">
+      {status === "loading"
+        ? t("Loading published plans…")
+        : pricingNote
+          ? t(pricingNote)
+          : t("Prices are read from the published plan catalogue; commercial terms are not final.")}
+    </p>
+  );
 
-  if (status === "loading") {
-    return (
-      <div className={styles.loading}>
-        <LoadingState label="Loading product overview" rows={6} />
-      </div>
-    );
-  }
-
-  if (status === "error" || !data) {
-    return (
-      <div className={styles.loading}>
-        <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />
-      </div>
-    );
-  }
-
-  return <MarketingContent data={data} />;
+  return (
+    <MarketingContent
+      data={data ?? marketingContent}
+      plans={data?.plans ?? []}
+      pricingFeedback={pricingFeedback}
+      liveDemoAvailable={liveDemoAvailable}
+    />
+  );
 }
 
-function MarketingContent({ data }: { data: MarketingPayload }) {
+function MarketingContent({ data, plans, pricingFeedback, liveDemoAvailable }: {
+  data: Omit<MarketingPayload, "plans" | "pricingNote">;
+  plans: MarketingPayload["plans"];
+  pricingFeedback: ReactNode;
+  liveDemoAvailable: boolean;
+}) {
   const t = useT();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const defaultSector: PresetKey = data.templates[0]?.key ?? "school";
@@ -47,7 +62,8 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
   const selectedTemplate: TemplateCardVM | undefined =
     data.templates.find((item) => item.key === activeSector) ?? data.templates[0];
   const preview = SECTOR_PREVIEW[activeSector];
-  const trialDays = data.plans[0]?.trialDays ?? 14;
+  const trialDays = plans[0]?.trialDays;
+  const trialLabel = trialDays ? t("Start a {days}-day trial", { days: trialDays }) : t("Start a trial");
 
   const handleSectorKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number, vertical = false) => {
     const count = data.templates.length;
@@ -72,18 +88,17 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
     <div ref={rootRef} className={styles.page}>
       {/* SECTION 1: Poster Headline + Apple Hardware Workspace Stage + Floating Liquid Glass Sector Dock */}
       <section className={styles.heroBand} aria-labelledby="hero-title">
-        <div className={styles.heroGlow} aria-hidden="true" />
         <div className={styles.container}>
           <div className={styles.heroHeader}>
             <h1 id="hero-title" className={styles.heroTitle} data-hero-settle>
-              {data.headline}
+              {t(data.headline)}
             </h1>
 
             <div className={styles.heroMetaGrid} data-hero-settle>
               <div className={styles.heroCopyCol}>
-                <p className={styles.heroSub}>{data.subhead}</p>
+                <p className={styles.heroSub}>{t(data.subhead)}</p>
                 <p className={styles.heroNote}>
-                  {t("No card, email or real tenant is created. Every organization, user and price in this demo is synthetic.")}
+                  {t("Start a trial workspace in a few steps. Plans and prices come from the published plan catalogue.")}
                 </p>
               </div>
 
@@ -91,7 +106,7 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                 <Link href="/onboarding/setup" className={styles.primaryAction}>
                   <span className={styles.actionFill} aria-hidden="true" />
                   <span className={styles.actionInner}>
-                    <span>{t("Start a {days}-day demo trial", { days: trialDays })}</span>
+                    <span>{trialLabel}</span>
                     <Icon name="arrow-right" size={20} className={styles.actionArrow} />
                   </span>
                 </Link>
@@ -102,6 +117,14 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                     <span aria-hidden="true">{t("Sign in to a workspace")}</span>
                   </span>
                 </Link>
+                {liveDemoAvailable ? (
+                  <Link href="/demo" className={styles.secondaryAction}>
+                    <span className={styles.rollText}>
+                      <span>{t("Try the live demo")}</span>
+                      <span aria-hidden="true">{t("Try the live demo")}</span>
+                    </span>
+                  </Link>
+                ) : null}
               </div>
             </div>
           </div>
@@ -112,22 +135,22 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
               role="tabpanel"
               data-hero-stage
               className={styles.stageFrame}
-              aria-label={`Illustrative ${selectedTemplate?.label ?? "workspace"} preview`}
+              aria-label={t("Illustrative {label} preview", {
+                label: selectedTemplate ? t(selectedTemplate.label) : t("workspace"),
+              })}
             >
-              <div className={styles.stageSheen} data-stage-sheen aria-hidden="true" />
-
-              <div className={styles.stageChrome}>
+                <div className={styles.stageChrome}>
                 <div className={styles.stageOrg}>
                   <span className={styles.stageMonogram}>{preview.orgInitials}</span>
                   <span className={styles.stageOrgName}>{preview.orgName}</span>
                 </div>
                 <span className={styles.stageDomain}>{preview.domainLabel}</span>
-                <span className={styles.stageBadge}>{t("Illustrative · synthetic")}</span>
+                <span className={styles.stageBadge}>{t("Product preview")}</span>
               </div>
 
               <div key={activeSector} className={styles.stageBody}>
                 <aside className={styles.stageRail} aria-hidden="true">
-                  <span className={styles.stageRailGroup}>{selectedTemplate?.label ?? "Workspace"}</span>
+                  <span className={styles.stageRailGroup}>{selectedTemplate ? t(selectedTemplate.label) : t("Workspace")}</span>
                   {preview.navItems.map((item) => (
                     <span
                       key={item.label}
@@ -135,7 +158,7 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                       data-active={item.active ? "true" : "false"}
                     >
                       <Icon name={item.icon} size={16} />
-                      <span>{item.label}</span>
+                      <span>{t(item.label)}</span>
                     </span>
                   ))}
                 </aside>
@@ -143,8 +166,8 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                 <div className={styles.stageCenter}>
                   <div className={styles.stageGreetingRow}>
                     <div>
-                      <span className={styles.stageContext}>{preview.statusLabel}</span>
-                      <p className={styles.stageGreeting}>{preview.greeting}</p>
+                      <span className={styles.stageContext}>{t(preview.statusLabel)}</span>
+                      <p className={styles.stageGreeting}>{t(preview.greeting)}</p>
                     </div>
                     <span className={styles.stageStatus}>{t("Trial once verified")}</span>
                   </div>
@@ -152,9 +175,9 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                   <div className={styles.stageMetrics}>
                     {preview.metrics.map((metric) => (
                       <div key={metric.label} className={styles.stageMetricCard}>
-                        <span className={styles.stageMetricLabel}>{metric.label}</span>
+                        <span className={styles.stageMetricLabel}>{t(metric.label)}</span>
                         <strong className={styles.stageMetricValue}>{metric.value}</strong>
-                        <span className={styles.stageMetricNote}>{metric.note}</span>
+                        <span className={styles.stageMetricNote}>{t(metric.note)}</span>
                       </div>
                     ))}
                   </div>
@@ -162,7 +185,7 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                   <div className={styles.stageLowerSplit}>
                     <div className={styles.stageChartPanel}>
                       <div className={styles.stagePanelHead}>
-                        <span className={styles.stagePanelTitle}>{preview.activityLabel}</span>
+                        <span className={styles.stagePanelTitle}>{t(preview.activityLabel)}</span>
                       </div>
                       <div className={styles.stageBars} aria-hidden="true">
                         {preview.activityBars.map((bar, idx) => (
@@ -174,7 +197,7 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                                 style={{ transform: `scaleY(${bar / 100})` }}
                               />
                             </div>
-                            <span className={styles.stageBarDay}>{ACTIVITY_DAYS[idx]}</span>
+                            <span className={styles.stageBarDay}>{t(ACTIVITY_DAYS[idx]!)}</span>
                           </div>
                         ))}
                       </div>
@@ -182,17 +205,17 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
 
                     <div className={styles.stageAgendaPanel}>
                       <div className={styles.stagePanelHead}>
-                        <span className={styles.stagePanelTitle}>Today&rsquo;s queue</span>
+                        <span className={styles.stagePanelTitle}>{t("Today’s queue")}</span>
                       </div>
                       <div className={styles.stageAgendaList}>
                         {preview.agenda.map((row) => (
                           <div key={row.title} className={styles.stageAgendaRow}>
                             <div className={styles.stageAgendaCopy}>
-                              <span className={styles.stageAgendaTitle}>{row.title}</span>
-                              <span className={styles.stageAgendaMeta}>{row.meta}</span>
+                              <span className={styles.stageAgendaTitle}>{t(row.title)}</span>
+                              <span className={styles.stageAgendaMeta}>{t(row.meta)}</span>
                             </div>
                             <span className={row.accent ? styles.stageTagAccent : styles.stageTagMuted}>
-                              {row.tag}
+                              {t(row.tag)}
                             </span>
                           </div>
                         ))}
@@ -202,20 +225,20 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                 </div>
 
                 {selectedTemplate ? (
-                  <aside className={styles.stageSchemaRail} aria-label="Live canonical terminology mapping">
+                  <aside className={styles.stageSchemaRail} aria-label={t("Live canonical terminology mapping")}>
                     <div className={styles.stageSchemaHead}>
-                      <span className={styles.stagePanelTitle}>Live vocabulary</span>
-                      <span className={styles.stageSchemaCount}>{selectedTemplate.defaultModules.length} modules</span>
+                      <span className={styles.stagePanelTitle}>{t("Live vocabulary")}</span>
+                      <span className={styles.stageSchemaCount}>{t("{count} modules", { count: selectedTemplate.defaultModules.length })}</span>
                     </div>
                     <dl className={styles.stageTermList}>
                       {Object.entries(selectedTemplate.terminology).map(([canonical, label]) => (
                         <div key={canonical} className={styles.stageTermRow}>
-                          <dt>{canonical}</dt>
-                          <dd>{label}</dd>
+                          <dt>{t(canonical)}</dt>
+                          <dd>{t(label)}</dd>
                         </div>
                       ))}
                     </dl>
-                    <p className={styles.stageFootnote}>Illustrative values. Not real learner or institution data.</p>
+                    <p className={styles.stageFootnote}>{t("Illustrative values. Not real learner or institution data.")}</p>
                   </aside>
                 ) : null}
               </div>
@@ -223,7 +246,7 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
 
             {/* Apple Liquid Glass Floating Sector Dock */}
             <div className={styles.dockWrap}>
-              <div className={styles.liquidDock} role="tablist" aria-label="Switch live sector workspace preview">
+              <div className={styles.liquidDock} role="tablist" aria-label={t("Switch live sector workspace preview")}>
                 {data.templates.map((template, index) => {
                   const meta = SECTOR_PREVIEW[template.key];
                   const active = template.key === activeSector;
@@ -240,7 +263,7 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                       onKeyDown={(event) => handleSectorKeyDown(event, index, false)}
                     >
                       <Icon name={meta.icon} size={16} />
-                      <span>{meta.shortLabel}</span>
+                      <span>{t(meta.shortLabel)}</span>
                     </button>
                   );
                 })}
@@ -256,11 +279,12 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
           <div className={styles.ledgerGrid}>
             <div className={styles.ledgerAside} data-reveal-item>
               <h2 id="architecture-title" className={styles.statementTitle}>
-                One engine underneath. Zero leakage between tenants.
+                {t("One engine underneath. Zero leakage between tenants.")}
               </h2>
               <p className={styles.ledgerIntro}>
-                Every workspace runs on the same permission boundaries, audit trail and course engine, while adapting
-                defaults and labels to the institution.
+                {t(
+                  "Every workspace runs on the same permission boundaries, audit trail and course engine, while adapting defaults and labels to the institution.",
+                )}
               </p>
             </div>
 
@@ -271,8 +295,8 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                     <Icon name={PROOF_ICONS[index] ?? "shield"} size={24} />
                   </span>
                   <div className={styles.ledgerRowCopy}>
-                    <h3 className={styles.ledgerRowTitle}>{point.title}</h3>
-                    <p className={styles.ledgerRowDetail}>{point.detail}</p>
+                    <h3 className={styles.ledgerRowTitle}>{t(point.title)}</h3>
+                    <p className={styles.ledgerRowDetail}>{t(point.detail)}</p>
                   </div>
                 </article>
               ))}
@@ -288,15 +312,15 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
         className={styles.obsidianBand}
         aria-labelledby="templates-title"
       >
-        <div className={styles.obsidianSheen} data-obsidian-sheen aria-hidden="true" />
         <div className={styles.container}>
           <div className={styles.obsidianHead} data-reveal-item>
             <h2 id="templates-title" className={styles.obsidianTitle}>
-              Six sectors, one product, no forks.
+              {t("Six sectors, one product, no forks.")}
             </h2>
             <p className={styles.obsidianLead}>
-              Templates change defaults, terminology and enabled modules. Canonical IDs, permissions and the data model
-              stay identical across every workspace.
+              {t(
+                "Templates change defaults, terminology and enabled modules. Canonical IDs, permissions and the data model stay identical across every workspace.",
+              )}
             </p>
           </div>
 
@@ -304,7 +328,7 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
             <div
               className={styles.sectorIndex}
               role="tablist"
-              aria-label="Inspect organization sector blueprints"
+              aria-label={t("Inspect organization sector blueprints")}
               aria-orientation="vertical"
             >
               {data.templates.map((template, index) => {
@@ -327,10 +351,10 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                       <Icon name={meta.icon} size={20} />
                     </span>
                     <span className={styles.indexCopy}>
-                      <span className={styles.indexTitle}>{template.label}</span>
-                      <span className={styles.indexBest}>{template.bestFor}</span>
+                      <span className={styles.indexTitle}>{t(template.label)}</span>
+                      <span className={styles.indexBest}>{t(template.bestFor)}</span>
                     </span>
-                    <span className={styles.indexCount}>{template.defaultModules.length} modules</span>
+                    <span className={styles.indexCount}>{t("{count} modules", { count: template.defaultModules.length })}</span>
                   </button>
                 );
               })}
@@ -346,33 +370,40 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
               >
                 <div className={styles.specimenTop}>
                   <div>
-                    <p className={styles.specimenBest}>Designed for {selectedTemplate.bestFor.toLowerCase()}</p>
-                    <h3 className={styles.specimenTitle}>{selectedTemplate.label}</h3>
+                    <p className={styles.specimenBest}>
+                      {t("Designed for {audience}", { audience: t(selectedTemplate.bestFor).toLowerCase() })}
+                    </p>
+                    <h3 className={styles.specimenTitle}>{t(selectedTemplate.label)}</h3>
                   </div>
-                  <span className={styles.specimenPill}>{selectedTemplate.defaultModules.length} active defaults</span>
+                  <span className={styles.specimenPill}>
+                    {t("{count} active defaults", { count: selectedTemplate.defaultModules.length })}
+                  </span>
                 </div>
 
-                <p className={styles.specimenDesc}>{selectedTemplate.description}</p>
+                <p className={styles.specimenDesc}>{t(selectedTemplate.description)}</p>
 
                 <div className={styles.specimenBlock}>
-                  <h4 className={styles.specimenLabel}>Canonical ID to sector vocabulary</h4>
+                  <h4 className={styles.specimenLabel}>{t("Canonical ID to sector vocabulary")}</h4>
                   <dl className={styles.specimenTerms}>
                     {Object.entries(selectedTemplate.terminology).map(([canonical, label]) => (
                       <div key={canonical} className={styles.specimenTermCell}>
-                        <dt>{canonical}</dt>
-                        <dd>{label}</dd>
+                        <dt>{t(canonical)}</dt>
+                        <dd>{t(label)}</dd>
                       </div>
                     ))}
                   </dl>
                 </div>
 
                 <div className={styles.specimenBlock}>
-                  <h4 className={styles.specimenLabel}>Default module stack</h4>
-                  <ul className={styles.specimenModules} aria-label={`${selectedTemplate.label} default modules`}>
+                  <h4 className={styles.specimenLabel}>{t("Default module stack")}</h4>
+                  <ul
+                    className={styles.specimenModules}
+                    aria-label={t("{label} default modules", { label: t(selectedTemplate.label) })}
+                  >
                     {selectedTemplate.defaultModules.map((mod) => (
                       <li key={mod} className={styles.specimenModuleChip}>
                         <Icon name="check" size={16} />
-                        <span>{mod}</span>
+                        <span>{t(mod)}</span>
                       </li>
                     ))}
                   </ul>
@@ -382,7 +413,7 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
                   <Link href="/onboarding/setup" className={styles.obsidianAction}>
                     <span className={styles.obsidianActionFill} aria-hidden="true" />
                     <span className={styles.actionInner}>
-                      <span>Configure a {selectedTemplate.label.toLowerCase()} workspace</span>
+                      <span>{t("Configure a {label} workspace", { label: t(selectedTemplate.label).toLowerCase() })}</span>
                       <Icon name="arrow-right" size={20} className={styles.actionArrow} />
                     </span>
                   </Link>
@@ -398,62 +429,66 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
         <div className={styles.container}>
           <div className={styles.plansHead} data-reveal-item>
             <h2 id="plans-title" className={styles.statementTitle}>
-              Start small, add branches and modules later.
+              {t("Start small, add branches and modules later.")}
             </h2>
-            <p className={styles.pricingNote}>{data.pricingNote}</p>
+            {pricingFeedback}
           </div>
 
-          <div className={styles.planGrid}>
-            {data.plans.map((plan) => (
-              <article
-                key={plan.id}
-                data-reveal-item
-                className={plan.highlighted ? styles.planFeatured : styles.planStandard}
-              >
-                <div className={styles.planTop}>
-                  <div className={styles.planTitleRow}>
-                    <h3 className={styles.planName}>{plan.name}</h3>
-                    {plan.highlighted ? <span className={styles.planTag}>Most evaluated</span> : null}
+          {plans.length > 0 ? (
+            <div className={styles.planGrid}>
+              {plans.map((plan) => (
+                <article
+                  key={plan.id}
+                  data-reveal-item
+                  className={plan.highlighted ? styles.planFeatured : styles.planStandard}
+                >
+                  <div className={styles.planTop}>
+                    <div className={styles.planTitleRow}>
+                      <h3 className={styles.planName}>{t(plan.name)}</h3>
+                      {plan.highlighted ? <span className={styles.planTag}>{t("Recommended")}</span> : null}
+                    </div>
+                    <p className={styles.planAudience}>{t(plan.audience)}</p>
+                    <p className={styles.planPrice}>
+                      {t(plan.priceLabel)}
+                      <span>{t(plan.priceNote)}</span>
+                    </p>
                   </div>
-                  <p className={styles.planAudience}>{plan.audience}</p>
-                  <p className={styles.planPrice}>
-                    {plan.priceLabel}
-                    <span>{plan.priceNote}</span>
-                  </p>
-                </div>
-
-                <div className={styles.planBody}>
-                  <ul className={styles.planFeatures}>
-                    {plan.features.map((feature) => (
-                      <li key={feature}>
-                        <Icon name="check" size={16} />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <ul className={styles.planLimits}>
-                    {plan.limits.map((limit) => (
-                      <li key={limit}>{limit}</li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className={styles.planFooter}>
-                  <Link
-                    href="/onboarding/setup"
-                    className={plan.highlighted ? styles.planCtaFeatured : styles.planCtaStandard}
-                  >
-                    <span className={plan.highlighted ? styles.obsidianActionFill : styles.actionFill} aria-hidden="true" />
-                    <span className={styles.actionInner}>
-                      <span>{plan.ctaLabel}</span>
-                      <Icon name="arrow-right" size={16} className={styles.actionArrow} />
-                    </span>
-                  </Link>
-                  <p className={styles.planTrial}>Trial length shown: {plan.trialDays} days · example terms</p>
-                </div>
-              </article>
-            ))}
-          </div>
+  
+                  <div className={styles.planBody}>
+                    <ul className={styles.planFeatures}>
+                      {plan.features.map((feature) => (
+                        <li key={feature}>
+                          <Icon name="check" size={16} />
+                          <span>{t(feature)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <ul className={styles.planLimits}>
+                      {plan.limits.map((limit) => (
+                        <li key={limit}>{t(limit)}</li>
+                      ))}
+                    </ul>
+                  </div>
+  
+                  <div className={styles.planFooter}>
+                    <Link
+                      href="/onboarding/setup"
+                      className={plan.highlighted ? styles.planCtaFeatured : styles.planCtaStandard}
+                    >
+                      <span className={plan.highlighted ? styles.obsidianActionFill : styles.actionFill} aria-hidden="true" />
+                      <span className={styles.actionInner}>
+                        <span>{t(plan.ctaLabel)}</span>
+                        <Icon name="arrow-right" size={16} className={styles.actionArrow} />
+                      </span>
+                    </Link>
+                    <p className={styles.planTrial}>
+                      {t("{days}-day trial · example terms", { days: plan.trialDays })}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -463,22 +498,12 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
           <div className={styles.faqGrid}>
             <div className={styles.faqAside} data-reveal-item>
               <h2 id="faq-title" className={styles.statementTitle}>
-                What this demonstration does, and does not, do.
+                {t("What the product does, and what it doesn't.")}
               </h2>
               <p className={styles.faqLead}>
-                Every screen runs on deterministic synthetic data so teams can verify roles, workflows and system
-                states before provisioning backend services.
-              </p>
-              <p className={styles.faqInlineLinks}>
-                Inspect deterministic states:{" "}
-                <Link href="/status/access" className={styles.inlineLink}>
-                  Access states
-                </Link>{" "}
-                and{" "}
-                <Link href="/status/recovery" className={styles.inlineLink}>
-                  recovery states
-                </Link>
-                .
+                {t(
+                  "Plans, workspaces and learning records come from the live platform. A module that is not connected yet is shown as unavailable, never simulated.",
+                )}
               </p>
             </div>
 
@@ -503,25 +528,26 @@ function MarketingContent({ data }: { data: MarketingPayload }) {
           <div className={styles.finaleCard} data-reveal-item>
             <div className={styles.finaleCopy}>
               <h2 id="closing-title" className={styles.finaleTitle}>
-                Walk through workspace setup locally.
+                {t("Set up a workspace in a few steps.")}
               </h2>
               <p className={styles.finaleDesc}>
-                Choose a sector preset, configure branches and review trial terms in the interactive setup flow, or sign
-                in with a seeded demo persona.
+                {t(
+                  "Pick a sector template, name the first branch and review the trial terms, or sign in to a workspace you already belong to.",
+                )}
               </p>
             </div>
             <div className={styles.finaleActions}>
               <Link href="/onboarding/setup" className={styles.primaryAction}>
                 <span className={styles.actionFill} aria-hidden="true" />
                 <span className={styles.actionInner}>
-                  <span>Start a {trialDays}-day demo trial</span>
+                  <span>{trialLabel}</span>
                   <Icon name="arrow-right" size={20} className={styles.actionArrow} />
                 </span>
               </Link>
               <Link href="/auth/sign-in" className={styles.secondaryAction}>
                 <span className={styles.rollText}>
-                  <span>Sign in with demo persona</span>
-                  <span aria-hidden="true">Sign in with demo persona</span>
+                  <span>{t("Sign in to a workspace")}</span>
+                  <span aria-hidden="true">{t("Sign in to a workspace")}</span>
                 </span>
               </Link>
             </div>
@@ -543,6 +569,7 @@ function FaqRow({
   open: boolean;
   onToggle: () => void;
 }) {
+  const t = useT();
   const panelId = useId();
   const buttonId = useId();
 
@@ -557,7 +584,7 @@ function FaqRow({
           aria-controls={panelId}
           onClick={onToggle}
         >
-          <span>{question}</span>
+          <span>{t(question)}</span>
           <span className={styles.faqPlus} aria-hidden="true">
             <Icon name="plus" size={20} />
           </span>
@@ -565,7 +592,7 @@ function FaqRow({
       </h3>
       <div id={panelId} role="region" aria-labelledby={buttonId} className={styles.faqPanelWrap}>
         <div className={styles.faqPanelInner}>
-          <p className={styles.faqAnswer}>{answer}</p>
+          <p className={styles.faqAnswer}>{t(answer)}</p>
         </div>
       </div>
     </div>

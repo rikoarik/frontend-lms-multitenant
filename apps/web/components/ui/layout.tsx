@@ -95,7 +95,7 @@ export function DefinitionList({ items }: { items: { label: string; value: React
       {items.map((item) => (
         <div key={item.label} style={{ display: "contents" }}>
           <dt>{t(item.label)}</dt>
-          <dd>{item.value}</dd>
+          <dd>{typeof item.value === "string" ? t(item.value) : item.value}</dd>
         </div>
       ))}
     </dl>
@@ -104,15 +104,16 @@ export function DefinitionList({ items }: { items: { label: string; value: React
 
 function Cell({ cell }: { cell: CellVM }) {
   const t = useT();
+  const text = t(cell.text, cell.textVars);
   const body =
     cell.kind === "badge" ? (
-      <Badge tone={cell.tone ?? "neutral"}>{t(cell.text)}</Badge>
+      <Badge tone={cell.tone ?? "neutral"}>{text}</Badge>
     ) : cell.href ? (
       <Link href={cell.href} className={styles.rowLink}>
-        {t(cell.text)}
+        {text}
       </Link>
     ) : (
-      <span className={cx(cell.kind === "mono" && styles.cellMono)}>{t(cell.text)}</span>
+      <span className={cx(cell.kind === "mono" && styles.cellMono)}>{text}</span>
     );
   return (
     <>
@@ -173,7 +174,11 @@ export function DataTable({ table }: { table: TableVM }) {
                   {hasActions ? (
                     <td className={cx(styles.td, styles.numeric)}>
                       {row.href ? (
-                        <Link href={row.href} className={styles.rowActionLink} aria-label={t("Open {id}", { id: row.id })}>
+                        <Link
+                          href={row.href}
+                          className={styles.rowActionLink}
+                          aria-label={row.actionLabel ? t(row.actionLabel) : t("Open {id}", { id: row.id })}
+                        >
                           <Icon name="chevron-right" size={16} />
                         </Link>
                       ) : (
@@ -227,12 +232,12 @@ export function MetricCard({
         {period ? <span className={styles.metricPeriod}>{t(period)}</span> : null}
       </div>
       <div className={styles.metricRow}>
-        <span className={styles.metricValue}>{value}</span>
+        <span className={styles.metricValue}>{t(value)}</span>
         {unit ? <span className={styles.metricUnit}>{t(unit)}</span> : null}
       </div>
       {delta ? (
         <span className={cx(styles.metricDelta, trendClass)}>
-          {trend === "up" ? "↑" : trend === "down" ? "↓" : "→"} {delta}
+          {trend === "up" ? "↑" : trend === "down" ? "↓" : "→"} {t(delta)}
         </span>
       ) : null}
       <span className="visually-hidden">{t(definition)}</span>

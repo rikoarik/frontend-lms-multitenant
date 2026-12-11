@@ -14,6 +14,15 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+export const PRESET_LABELS: Record<PresetKey, string> = {
+  school: "School",
+  higher_ed: "Higher education",
+  training_center: "Training center",
+  corporate: "Corporate",
+  creator: "Creator",
+  community: "Community",
+};
+
 export const TERMS: Record<PresetKey, { learner: string; instructor: string; course: string; group: string; organization: string }> = {
   school: { learner: "Student", instructor: "Teacher", course: "Subject", group: "Class", organization: "School" },
   higher_ed: { learner: "Student", instructor: "Lecturer", course: "Course", group: "Class", organization: "Campus" },
@@ -35,7 +44,17 @@ const hasRole = (membership: MembershipVM, roles?: RoleKey[]) =>
 const hasModule = (membership: MembershipVM, module?: string) =>
   !module || membership.modules.includes(module);
 
-function manageGroups(membership: MembershipVM, slug: string): NavGroup[] {
+function showsTenantLearningAdminScreen(
+  membership: MembershipVM,
+  isDemo: boolean,
+  screen: "SC-03" | "HE-01" | "HE-02",
+): boolean {
+  return isDemo
+    ? hasRole(membership, SCHOOL_ROLES[screen])
+    : hasRole(membership, ["owner", "admin"]) && hasModule(membership, "learning");
+}
+
+function manageGroups(membership: MembershipVM, slug: string, isDemo: boolean): NavGroup[] {
   const t = TERMS[membership.preset];
   const base = `/t/${slug}`;
   const courseLabel = t.course;
@@ -79,7 +98,8 @@ function manageGroups(membership: MembershipVM, slug: string): NavGroup[] {
       items: [
         { label: "Academic structure", href: `${base}/school/academic`, icon: "calendar", roles: SCHOOL_ROLES["SC-01"] },
         { label: `${learner} roster`, href: `${base}/school/roster`, icon: "users", roles: SCHOOL_ROLES["SC-02"] },
-        { label: "Attendance", href: `${base}/school/attendance`, icon: "check", roles: SCHOOL_ROLES["SC-03"] },
+        ...(showsTenantLearningAdminScreen(membership, isDemo, "SC-03")
+          ? [{ label: "Attendance", href: `${base}/school/attendance`, icon: "check" as const }] : []),
         { label: "Report cards", href: `${base}/school/report-cards`, icon: "book", roles: SCHOOL_ROLES["SC-04"] },
         // SC-05 excludes guardians by design: guardians use the SC-07 portal (single source: SCHOOL_ROLES).
         { label: "Guardians", href: `${base}/school/guardians`, icon: "users", roles: SCHOOL_ROLES["SC-05"] },
@@ -91,8 +111,10 @@ function manageGroups(membership: MembershipVM, slug: string): NavGroup[] {
     groups.push({
       label: "University",
       items: [
-        { label: "Academic configuration", href: `${base}/university/academic`, icon: "calendar", roles: SCHOOL_ROLES["HE-01"] },
-        { label: "Study offerings", href: `${base}/university/offerings`, icon: "layers", roles: SCHOOL_ROLES["HE-02"] },
+        ...(showsTenantLearningAdminScreen(membership, isDemo, "HE-01")
+          ? [{ label: "Academic configuration", href: `${base}/university/academic`, icon: "calendar" as const }] : []),
+        ...(showsTenantLearningAdminScreen(membership, isDemo, "HE-02")
+          ? [{ label: "Study offerings", href: `${base}/university/offerings`, icon: "layers" as const }] : []),
         { label: "Semester grades", href: `${base}/university/grades`, icon: "book", roles: SCHOOL_ROLES["HE-03"] },
       ],
     });
@@ -176,13 +198,13 @@ function manageGroups(membership: MembershipVM, slug: string): NavGroup[] {
     .filter((group) => group.items.length > 0);
 }
 
-function teachGroups(membership: MembershipVM, slug: string): NavGroup[] {
+function teachGroups(membership: MembershipVM, slug: string, isDemo: boolean): NavGroup[] {
   const base = `/t/${slug}`;
   const t = TERMS[membership.preset];
   const schoolTeach: NavItem[] = [];
   // Instructors keep the same per-screen grants in teach mode as in manage mode.
   if (membership.preset === "school") {
-    if (SCHOOL_ROLES["SC-03"]!.includes("instructor")) {
+    if (showsTenantLearningAdminScreen(membership, isDemo, "SC-03")) {
       schoolTeach.push({ label: "Attendance", href: `${base}/school/attendance`, icon: "check" });
     }
     if (SCHOOL_ROLES["SC-04"]!.includes("instructor")) {
@@ -190,7 +212,7 @@ function teachGroups(membership: MembershipVM, slug: string): NavGroup[] {
     }
   }
   if (membership.preset === "higher_ed") {
-    if (SCHOOL_ROLES["HE-02"]!.includes("instructor")) {
+    if (showsTenantLearningAdminScreen(membership, isDemo, "HE-02")) {
       schoolTeach.push({ label: "Study offerings", href: `${base}/university/offerings`, icon: "layers" });
     }
     if (SCHOOL_ROLES["HE-03"]!.includes("instructor")) {
@@ -241,13 +263,13 @@ function guardianGroups(membership: MembershipVM, slug: string): NavGroup[] {
   ];
 }
 
-export function tenantNavigation(membership: MembershipVM, slug: string, mode: WorkspaceMode): NavGroup[] {
+export function tenantNavigation(membership: MembershipVM, slug: string, mode: WorkspaceMode, isDemo = false): NavGroup[] {
   if (membership.roles.includes("guardian") && !membership.roles.includes("learner")) {
     return guardianGroups(membership, slug);
   }
   if (mode === "learn") return learnGroups(membership, slug);
-  if (mode === "teach") return teachGroups(membership, slug);
-  return manageGroups(membership, slug);
+  if (mode === "teach") return teachGroups(membership, slug, isDemo);
+  return manageGroups(membership, slug, isDemo);
 }
 
 export const platformGroups: NavGroup[] = [
@@ -333,6 +355,32 @@ const segmentLabels: Record<string, string> = {
   checklist: "Checklist",
   assisted: "Assisted onboarding",
   setup: "Setup",
+  attendance: "Attendance",
+  roster: "Roster",
+  academic: "Academic structure",
+  "report-cards": "Report cards",
+  guardians: "Guardians",
+  tuition: "Tuition",
+  "question-bank": "Question bank",
+  authoring: "AI authoring",
+  review: "AI review",
+  listings: "Listings",
+  orders: "Orders",
+  "my-orders": "My orders",
+  exports: "Exports",
+  imports: "Import mapping",
+  runs: "Automation runs",
+  groups: "Groups",
+  competencies: "Competencies",
+  team: "Team dashboard",
+  achievements: "Achievements",
+  moderation: "Moderation",
+  "white-label": "White-label",
+  guardian: "Guardian portal",
+  incidents: "Exam incidents",
+  recovery: "Recovery",
+  access: "Access",
+  storefront: "Storefront",
 };
 
 export function crumbs(pathname: string, tenantSlug?: string): { label: string; href?: string }[] {
@@ -342,7 +390,9 @@ export function crumbs(pathname: string, tenantSlug?: string): { label: string; 
   for (const segment of segments) {
     accumulated += `/${segment}`;
     if (segment === tenantSlug) continue;
-    const label = segmentLabels[segment] ?? (/^\[|^(?:[a-z0-9]{6,}|\d+)$/.test(segment) ? "Detail" : segment);
+    const label = segment === "review" && /^\/t\/[^/]+\/live\/sessions\/[^/]+\/review$/.test(accumulated)
+      ? "Live review"
+      : segmentLabels[segment] ?? (/^\[|^(?:[a-z0-9]{6,}|\d+)$/.test(segment) ? "Detail" : segment);
     output.push({ label, href: accumulated });
   }
   return output.slice(-3);

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-const SHOTS = "../../docs/frontend/evidence/FE10/screenshots";
+const SHOTS = "../docs/frontend/evidence/FE10/screenshots";
 
 async function asAdmin(page: Page, path: string) {
   await page.goto(path);

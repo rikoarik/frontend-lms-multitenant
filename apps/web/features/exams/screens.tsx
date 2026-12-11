@@ -6,7 +6,8 @@ import { Badge, Button } from "@/components/ui/controls";
 import { Card, DataTable, DefinitionList, PageHeader } from "@/components/ui/layout";
 import { Field, Input, Select, Textarea } from "@/components/ui/forms";
 import { Alert, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { usePorts, useScreenData } from "@/lib/api/context";
+import { useApp, usePorts, useScreenData } from "@/lib/api/context";
+import { isPortError } from "@/lib/api/errors";
 import { useT } from "@/lib/i18n/provider";
 import type {
   ExamIncidentsPayload,
@@ -33,6 +34,7 @@ function ScopeBar({ scope }: { scope: ExamSessionsPayload["scope"] }) {
 }
 
 function ResultAlert({ result }: { result: LearningMutationResult | null }) {
+  const t = useT();
   if (!result) return null;
   const tone =
     result.status === "validation_error" || result.status === "blocked"
@@ -42,7 +44,7 @@ function ResultAlert({ result }: { result: LearningMutationResult | null }) {
         : "success";
   return (
     <Alert tone={tone} title={result.status.replaceAll("_", " ")}>
-      {result.message}
+      {t(result.message)}
     </Alert>
   );
 }
@@ -58,32 +60,42 @@ export function ExamSessionsScreen() {
 function ExamSessionsInner() {
   const params = useSearchParams();
   const { data, status, error, reload } = useScreenData("EX-01", { id: params.get("id") ?? undefined });
+  const [result, setResult] = useState<LearningMutationResult | null>(null);
   if (status === "loading") return <LoadingState label="Loading examination sessions" />;
   if (status === "error" || !data) return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} />;
-  return <ExamSessionsContent data={data} />;
+  return <ExamSessionsContent key={data.sessions.length} data={data} reload={reload} result={result} setResult={setResult} />;
 }
 
-function ExamSessionsContent({ data }: { data: ExamSessionsPayload }) {
+function ExamSessionsContent({ data, reload, result, setResult }: {
+  data: ExamSessionsPayload;
+  reload: () => void;
+  result: LearningMutationResult | null;
+  setResult: (result: LearningMutationResult | null) => void;
+}) {
+  const t = useT();
   const ports = usePorts();
+  const { isDemo } = useApp();
   const [title, setTitle] = useState("");
   const [courseTitle, setCourseTitle] = useState(data.selected?.courseTitle ?? "");
-  const [windowStart, setWindowStart] = useState("2027-01-12T09:00");
-  const [windowEnd, setWindowEnd] = useState("2027-01-12T10:30");
-  const [timezone, setTimezone] = useState(data.defaults.timezone);
-  const [poolId, setPoolId] = useState(data.defaults.poolId);
-  const [questionCount, setQuestionCount] = useState(data.defaults.questionCount);
-  const [capacity, setCapacity] = useState(data.defaults.capacity);
+  const [windowStart, setWindowStart] = useState(isDemo ? "2027-01-12T09:00" : "");
+  const [windowEnd, setWindowEnd] = useState(isDemo ? "2027-01-12T10:30" : "");
+  const [timezone, setTimezone] = useState(isDemo ? data.defaults.timezone : "");
+  const [poolId, setPoolId] = useState(data.defaults.poolId || data.pools[0]?.value || "");
+  const [questionCount, setQuestionCount] = useState<number | "">(isDemo ? data.defaults.questionCount : "");
+  const [capacity, setCapacity] = useState<number | "">(isDemo ? data.defaults.capacity : "");
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<LearningMutationResult | null>(null);
 
   const poolSize = data.pools.find((pool) => pool.value === poolId)?.size ?? 0;
 
   const create = async () => {
+    if (questionCount === "" || capacity === "") {
+      setResult({ status: "validation_error", message: "Questions and capacity are required.", fields: ["questionCount", "capacity"] });
+      return;
+    }
     setPending(true);
     setResult(null);
     try {
-      setResult(
-        await ports.actions.scheduleExamSession({
+      const response = await ports.actions.scheduleExamSession({
           title,
           courseTitle,
           windowStart,
@@ -92,10 +104,11 @@ function ExamSessionsContent({ data }: { data: ExamSessionsPayload }) {
           poolId,
           questionCount,
           capacity,
-        }),
-      );
-    } catch {
-      setResult({ status: "blocked", message: "The session could not be scheduled." });
+        });
+      setResult(response);
+      if (response.status === "saved" && !isDemo) reload();
+    } catch (error) {
+      setResult({ status: "blocked", message: isPortError(error) ? error.message : "The session could not be scheduled." });
     } finally {
       setPending(false);
     }
@@ -115,7 +128,7 @@ function ExamSessionsContent({ data }: { data: ExamSessionsPayload }) {
           {notice.description}
         </Alert>
       ))}
-      <Card title="Sessions" description={`${data.sessions.length} sessions in this scope.`}>
+      <Card title="Sessions" description={t("{count} sessions in this scope.", { count: data.sessions.length })}>
         {data.sessions.length === 0 ? (
           <EmptyState title={data.table.emptyTitle} description={data.table.emptyDescription} />
         ) : (
@@ -155,14 +168,14 @@ function ExamSessionsContent({ data }: { data: ExamSessionsPayload }) {
                   ))}
                 </Select>
               </Field>
-              <Field label="Questions" htmlFor="exam-questions" required hint={`Pool holds ${poolSize}.`}>
+              <Field label="Questions" htmlFor="exam-questions" required hint={t("Pool holds {size}.", { size: poolSize })}>
                 <Input
                   id="exam-questions"
                   type="number"
                   min={1}
                   max={poolSize || undefined}
                   value={questionCount}
-                  onChange={(event) => setQuestionCount(Number(event.target.value))}
+                  onChange={(event) => setQuestionCount(event.target.value === "" ? "" : Number(event.target.value))}
                 />
               </Field>
               <Field label="Capacity" htmlFor="exam-capacity" required>
@@ -170,9 +183,9 @@ function ExamSessionsContent({ data }: { data: ExamSessionsPayload }) {
                   id="exam-capacity"
                   type="number"
                   min={1}
-                  max={500}
+                  max={isDemo ? 500 : undefined}
                   value={capacity}
-                  onChange={(event) => setCapacity(Number(event.target.value))}
+                  onChange={(event) => setCapacity(event.target.value === "" ? "" : Number(event.target.value))}
                 />
               </Field>
             </div>
@@ -180,7 +193,7 @@ function ExamSessionsContent({ data }: { data: ExamSessionsPayload }) {
             <ul className={styles.list}>
               {data.rules.map((rule) => (
                 <li key={rule} className={styles.listMeta}>
-                  {rule}
+                  {t(rule)}
                 </li>
               ))}
             </ul>
@@ -210,10 +223,10 @@ function ExamSessionsContent({ data }: { data: ExamSessionsPayload }) {
                     { label: "Accommodations", value: `${data.selected.accommodations}` },
                   ]}
                 />
-                <p className={styles.muted}>{data.selected.note}</p>
+                <p className={styles.muted}>{t(data.selected.note)}</p>
               </div>
             ) : (
-              <p className={styles.muted}>Select a session to inspect its safe metadata.</p>
+              <p className={styles.muted}>{t("Select a session to inspect its safe metadata.")}</p>
             )}
           </Card>
           <Card title="Eligibility">
@@ -224,9 +237,9 @@ function ExamSessionsContent({ data }: { data: ExamSessionsPayload }) {
                     {item.state === "met" ? "✓" : item.state === "unmet" ? "!" : "·"}
                   </span>
                   <span>
-                    <strong>{item.label}</strong>
-                    <span className="visually-hidden"> ({item.state})</span>
-                    <span className={styles.listMeta}> — {item.description}</span>
+                    <strong>{t(item.label)}</strong>
+                    <span className="visually-hidden"> ({t(item.state)})</span>
+                    <span className={styles.listMeta}>: {t(item.description)}</span>
                   </span>
                 </li>
               ))}
@@ -311,8 +324,8 @@ function ExamIncidentsContent({
       />
       <div className={styles.scopeBar} role="group" aria-label={t("Examination workspace scope")}>
         <span className={styles.scopeItem}>{data.scope.tenantName}</span>
-        <span className={styles.scopeItem}>{data.scope.roleLabel}</span>
-        <span className={styles.scopeItem}>{data.scope.branchLabel}</span>
+        <span className={styles.scopeItem}>{t(data.scope.roleLabel)}</span>
+        <span className={styles.scopeItem}>{t(data.scope.branchLabel)}</span>
       </div>
       <ResultAlert result={result} />
       {data.notices.map((notice) => (
@@ -324,13 +337,13 @@ function ExamIncidentsContent({
         {Object.entries(data.counts).map(([key, value]) => (
           <div key={key} className={styles.listItem}>
             <div className={styles.listBody}>
-              <span className={styles.listMeta}>{key}</span>
+              <span className={styles.listMeta}>{t(key)}</span>
               <span className={styles.listTitle}>{value}</span>
             </div>
           </div>
         ))}
       </div>
-      <Card title="Incidents" description={`${data.incidents.length} in this scope.`}>
+      <Card title="Incidents" description={t("{count} in this scope.", { count: data.incidents.length })}>
         {data.incidents.length === 0 ? (
           <EmptyState title={data.table.emptyTitle} description={data.table.emptyDescription} />
         ) : (
@@ -356,7 +369,15 @@ function ExamIncidentsContent({
                   {
                     label: "Accommodation",
                     value: data.detail.accommodation
-                      ? `${data.detail.accommodation.label} · expires ${data.detail.accommodation.expiresAt}${data.detail.accommodation.expired ? " (expired)" : ""}`
+                      ? data.detail.accommodation.expired
+                        ? t("{label} · expires {expiresAt} (expired)", {
+                            label: t(data.detail.accommodation.label),
+                            expiresAt: data.detail.accommodation.expiresAt,
+                          })
+                        : t("{label} · expires {expiresAt}", {
+                            label: t(data.detail.accommodation.label),
+                            expiresAt: data.detail.accommodation.expiresAt,
+                          })
                       : "None granted",
                   },
                   { label: "Recorded decision", value: data.detail.decisionReason ?? "No decision yet" },
@@ -367,10 +388,10 @@ function ExamIncidentsContent({
                 <ul className={styles.timeline}>
                   {data.detail.history.map((event) => (
                     <li key={event.id} className={styles.timelineItem}>
-                      <span className={styles.listTitle}>{event.action}</span>
+                      <span className={styles.listTitle}>{t(event.action)}</span>
                       <span className={styles.listMeta}>
                         {event.actor} · {event.at}
-                        {event.reason ? ` · ${event.reason}` : ""}
+                        {event.reason ? ` · ${t(event.reason)}` : ""}
                       </span>
                     </li>
                   ))}

@@ -74,6 +74,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-2);
   border: 0;
@@ -93,6 +94,7 @@
 
 .listBody {
   display: flex;
+  flex: 1 1 var(--space-6);
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
@@ -103,12 +105,21 @@
   line-height: var(--text-body-line);
   font-weight: var(--weight-medium);
   color: var(--color-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .listMeta {
   font-size: var(--text-meta-size);
   line-height: var(--text-meta-line);
   color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.listItem > :last-child {
+  flex: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .actions {

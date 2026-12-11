@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const SHOTS = "../../docs/frontend/evidence/FE02/screenshots";
+const SHOTS = "../docs/frontend/evidence/FE02/screenshots";
 
 async function assertNoPageOverflow(page: Page) {
   const overflow = await page.evaluate(() => {

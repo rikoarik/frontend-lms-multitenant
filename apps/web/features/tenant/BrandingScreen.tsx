@@ -1,47 +1,65 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Badge, Button } from "@/components/ui/controls";
 import { Card, DefinitionList, PageHeader } from "@/components/ui/layout";
 import { Field, Input, Select } from "@/components/ui/forms";
 import { Alert, ErrorState, LoadingState } from "@/components/ui/states";
-import { usePorts, useScreenData } from "@/lib/api/context";
+import { actionErrorMessage } from "@/lib/api/action-error";
+import { useApp, useScreenData } from "@/lib/api/context";
 import { useT } from "@/lib/i18n/provider";
 import { validateAccent } from "@/lib/config/branding";
-import type { BrandingPayload, Locale, TenantMutationResult } from "@/lib/api/types";
+import type { BrandingPayload, BrandingSaveResult, Locale } from "@/lib/api/types";
 import { ScopeBar, ScopeNotice } from "./shared";
 import styles from "./tenant.module.css";
 
 const HEX_VALUE = /^#[0-9a-fA-F]{6}$/;
 
-export function BrandingScreen() {
-  const { data, status, error, reload } = useScreenData("TN-05");
-  if (status === "loading") return <LoadingState label="Loading branding" />;
-  if (status === "error" || !data) {
-    return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
-  }
-  return <BrandingContent data={data} />;
+export function BrandingScreen({ tenantSlug }: { tenantSlug: string }) {
+  const { scopeKey } = useApp();
+  return <BrandingScope key={`${tenantSlug}:${scopeKey}`} tenantSlug={tenantSlug} />;
 }
 
-function BrandingContent({ data }: { data: BrandingPayload }) {
-  const ports = usePorts();
-  const t = useT();
-  const initialAccent = data.accent.value ?? "";
-  const [accent, setAccent] = useState(initialAccent);
-  const [terminology, setTerminology] = useState<Record<string, string>>(
-    Object.fromEntries(data.terminology.map((item) => [item.key, item.value])),
-  );
-  const [locale, setLocale] = useState<Locale>(data.locale.value);
-  const [timeZone, setTimeZone] = useState(data.timeZone.value);
-  const [savedLabel, setSavedLabel] = useState(data.savedAt);
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [result, setResult] = useState<TenantMutationResult | null>(null);
+function BrandingScope({ tenantSlug }: { tenantSlug: string }) {
+  const { data, status, error, reload } = useScreenData("TN-05", { tenantSlug });
+  if (status === "loading") return <LoadingState label="Loading branding" />;
+  if (status === "error" || !data || data.scope.slug !== tenantSlug) {
+    return <ErrorState code={error?.code ?? "error"} message={error?.message} onRetry={reload} headingLevel="h1" />;
+  }
+  return <BrandingContent data={data} tenantSlug={tenantSlug} />;
+}
 
-  const validation = validateAccent(accent.trim());
-  const editable = data.canEdit;
-  const swatchColor = HEX_VALUE.test(accent.trim()) ? accent.trim() : data.accent.fallback;
-  const pickerValue = swatchColor.toLowerCase();
+function BrandingContent({ data, tenantSlug }: { data: BrandingPayload; tenantSlug: string }) {
+  const { ports, isDemo } = useApp();
+  const t = useT();
+  const [baseline, setBaseline] = useState(() => ({
+    accent: data.accent.value ?? "",
+    terminology: Object.fromEntries(data.terminology.map((item) => [item.key, item.value])),
+    locale: data.locale.value,
+    timeZone: data.timeZone.value,
+    savedAt: data.savedAt,
+  }));
+  const [accent, setAccent] = useState(baseline.accent);
+  const [terminology, setTerminology] = useState(baseline.terminology);
+  const [locale, setLocale] = useState<Locale>(baseline.locale);
+  const [timeZone, setTimeZone] = useState(baseline.timeZone);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<BrandingSaveResult | null>(null);
+  const pending = useRef<AbortController | null>(null);
+
+  const accentValue = accent.trim();
+  const validation = validateAccent(accentValue);
+  const editable = data.canEdit && !saving;
+  const invalidAccent = accentValue !== "" && !validation.valid;
+  const settingsEditable = isDemo && editable;
+  const dirty = accent !== baseline.accent || (isDemo && (
+    locale !== baseline.locale || timeZone !== baseline.timeZone
+    || data.terminology.some(({ key }) => terminology[key] !== baseline.terminology[key])
+  ));
+  const swatchColor = HEX_VALUE.test(accentValue) ? accentValue : data.accent.fallback;
+  const pickerValue = HEX_VALUE.test(swatchColor) ? swatchColor.toLowerCase() : undefined;
+
+  useEffect(() => () => pending.current?.abort(), []);
 
   useEffect(() => {
     if (!dirty) return;
@@ -53,42 +71,46 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const touch = () => {
-    setDirty(true);
-    setResult(null);
-  };
+  const touch = () => setResult(null);
 
   const reset = () => {
-    setAccent(initialAccent);
-    setTerminology(Object.fromEntries(data.terminology.map((item) => [item.key, item.value])));
-    setLocale(data.locale.value);
-    setTimeZone(data.timeZone.value);
-    setDirty(false);
+    setAccent(baseline.accent);
+    setTerminology(baseline.terminology);
+    setLocale(baseline.locale);
+    setTimeZone(baseline.timeZone);
     setResult(null);
   };
 
   const save = async () => {
+    if (!editable || !dirty || invalidAccent || pending.current) return;
+    const request = new AbortController();
+    pending.current = request;
     setSaving(true);
     setResult(null);
     try {
-      const accentValue = accent.trim() === "" ? data.accent.fallback : accent.trim();
-      const response = await ports.actions.saveBranding({ accent: accentValue, terminology, locale, timeZone });
+      const demoSettings = isDemo ? { terminology, locale, timeZone } : undefined;
+      const response = await ports.actions.saveBranding(
+        { tenantSlug, accent: accentValue, demoSettings }, request.signal,
+      );
+      if (request.signal.aborted) return;
       setResult(response);
       if (response.status === "saved") {
-        if (accent.trim() === "") setAccent("");
-        setDirty(false);
-        setSavedLabel("Saved in this demo session");
+        setBaseline({ accent: response.accent, savedAt: response.savedAt, terminology, locale, timeZone });
+        setAccent(response.accent);
       }
-    } catch {
-      setResult({ status: "blocked", message: "Branding could not be submitted." });
+    } catch (error) {
+      if (!request.signal.aborted) {
+        setResult({ status: "blocked", message: actionErrorMessage(error, "Branding could not be submitted.") });
+      }
     } finally {
-      setSaving(false);
+      pending.current = null;
+      if (!request.signal.aborted) setSaving(false);
     }
   };
 
   const accentNote = validation.valid
     ? "Accepted: 14px text reaches 4.5:1 contrast against this accent."
-    : accent.trim().length === 0
+    : accentValue === ""
       ? "No tenant accent set; the platform accent is used."
       : "Rejected: use a 6-digit hex value that keeps 14px text at 4.5:1 with white or dark text.";
 
@@ -97,28 +119,35 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
       <PageHeader
         eyebrow="Settings"
         title="Branding & terminology"
-        description="Tenant branding is validated configuration, not arbitrary CSS. Accent, terminology, locale and domain come from approved settings."
+        description={
+          "Tenant branding is validated configuration, not arbitrary CSS. "
+          + "Accent, terminology, locale and domain come from approved settings."
+        }
         actions={
           <>
             <Button
               variant="primary"
               loading={saving}
-              disabled={!dirty}
+              disabled={!editable || !dirty || invalidAccent}
               disabledReason={!dirty ? "There are no unsaved changes." : undefined}
               onClick={() => void save()}
             >
               Save branding
             </Button>
-            <Button variant="tertiary" onClick={reset} disabled={!dirty}>
+            <Button variant="tertiary" onClick={reset} disabled={!dirty || saving}>
               Discard changes
             </Button>
           </>
         }
         meta={
           <>
-            <span>{t("Last saved")} {savedLabel}</span>
-            <Badge tone={editable ? "success" : "neutral"}>{editable ? t("Can edit") : t("Read-only role")}</Badge>
-            <Badge tone="neutral">Synthetic demo data</Badge>
+            <span>{t("Last saved")} {t(baseline.savedAt)}</span>
+            <Badge tone={data.canEdit ? "success" : "neutral"}>
+              {data.canEdit ? t("Can edit") : t("Read-only role")}
+            </Badge>
+            <Badge tone="neutral">
+              {t(baseline.savedAt === "Not saved yet" ? "Not saved yet" : "Server-stored configuration")}
+            </Badge>
           </>
         }
       />
@@ -130,12 +159,18 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
         <div className={styles.unsavedBar} role="status">
           <strong>{t("Unsaved changes")}</strong>
           <span>
-            {t("Save or discard before leaving. This demo guards a full page unload; a production build also blocks a workspace switch while edits are unsaved.")}
+            {t("Save or discard before leaving. Reloading the page prompts you if there are unsaved changes.")}
           </span>
-          <Button size="sm" variant="primary" loading={saving} onClick={() => void save()}>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!editable || invalidAccent}
+            loading={saving}
+            onClick={() => void save()}
+          >
             {t("Save now")}
           </Button>
-          <Button size="sm" variant="secondary" onClick={reset}>
+          <Button size="sm" variant="secondary" disabled={saving} onClick={reset}>
             {t("Discard")}
           </Button>
         </div>
@@ -143,7 +178,7 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
 
       {result ? (
         <Alert tone={result.status === "saved" ? "success" : "danger"} title="Branding result">
-          {result.message}
+          {t(result.message)}
         </Alert>
       ) : null}
 
@@ -151,8 +186,10 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
         title="Accent color"
         description="Only the accent is tenant-controlled. Status, warning and danger colors are never recolored."
         action={
-          <Badge tone={validation.valid ? "success" : accent.trim() === "" ? "neutral" : "warning"}>
-            {accent.trim() === "" ? "Platform default" : validation.valid ? "Contrast passes" : "Contrast check failed"}
+          <Badge tone={validation.valid ? "success" : accentValue === "" ? "neutral" : "warning"}>
+            {accentValue === ""
+              ? t("Platform default")
+              : t(validation.valid ? "Contrast passes" : "Contrast check failed")}
           </Badge>
         }
       >
@@ -162,7 +199,7 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
           hint={accentNote}
           error={
             result?.status === "validation_error" && result.fields.includes("accent")
-              ? "The server rejected this accent."
+              ? result.message
               : undefined
           }
         >
@@ -189,6 +226,7 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
               <Input
                 id="brand-accent"
                 value={accent}
+                invalid={invalidAccent}
                 onChange={(event) => {
                   setAccent(event.target.value);
                   touch();
@@ -235,12 +273,12 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
                   setTerminology({ ...terminology, [item.key]: event.target.value });
                   touch();
                 }}
-                disabled={!editable}
+                disabled={!settingsEditable}
               />
             </Field>
           ))}
         </div>
-        <p className={styles.fieldNote}>{data.terminologyDisabledReason}</p>
+        <p className={styles.fieldNote}>{t(data.terminologyDisabledReason)}</p>
       </Card>
 
       <div className={styles.grid2}>
@@ -254,7 +292,7 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
                   setLocale(event.target.value === "id" ? "id" : "en");
                   touch();
                 }}
-                disabled={!editable}
+                disabled={!settingsEditable}
               >
                 {data.locale.options.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -271,7 +309,7 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
                   setTimeZone(event.target.value);
                   touch();
                 }}
-                disabled={!editable}
+                disabled={!settingsEditable}
               >
                 {data.timeZone.options.map((option) => (
                   <option key={option} value={option}>
@@ -287,7 +325,12 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
           title="Custom domain"
           description="The canonical workspace route always remains available."
           action={
-            <Badge tone={data.domain.status === "verified" ? "success" : data.domain.status === "pending" ? "warning" : "neutral"}>
+            <Badge
+              tone={
+                data.domain.status === "verified" ? "success"
+                  : data.domain.status === "pending" ? "warning" : "neutral"
+              }
+            >
               {data.domain.status}
             </Badge>
           }
@@ -303,56 +346,59 @@ function BrandingContent({ data }: { data: BrandingPayload }) {
             <Button size="sm" variant="secondary" disabledReason={data.domainDisabledReason}>
               Verify domain
             </Button>
-            <span className={styles.muted}>{data.domain.note}</span>
+            <span className={styles.muted}>{t(data.domain.note)}</span>
           </div>
         </Card>
       </div>
 
       <Card
         title="Preview"
-        description="Desktop and mobile preview use the current unsaved values. Nothing is applied until the server confirms a save."
+        description={
+          "Desktop and mobile preview use the current unsaved values. "
+          + "Nothing is applied until the server confirms a save."
+        }
       >
         <div className={styles.previewGrid}>
           <div className={styles.previewSurface}>
             <div className={styles.previewBrand}>
               <span
                 className={styles.previewDot}
-                style={{ "--preview-accent": accent.trim() || data.accent.fallback } as CSSProperties}
+                style={{ "--preview-accent": swatchColor } as CSSProperties}
                 aria-hidden="true"
               />
               <span className={styles.previewName}>{data.preview.productName}</span>
             </div>
             <div className={styles.previewNav}>
               {data.preview.navLabels.map((label) => (
-                <span key={label}>{label}</span>
+                <span key={label}>{t(label)}</span>
               ))}
             </div>
             <p className={styles.fieldNote}>
-              {terminology.learner ?? "Learner"} · {terminology.instructor ?? "Instructor"} ·{" "}
-              {terminology.organization ?? "Organization"}
+              {t(terminology.learner ?? "Learner")} · {t(terminology.instructor ?? "Instructor")} ·{" "}
+              {t(terminology.organization ?? "Organization")}
             </p>
           </div>
           <div className={styles.previewPhone}>
             <div className={styles.previewBrand}>
               <span
                 className={styles.previewDot}
-                style={{ "--preview-accent": accent.trim() || data.accent.fallback } as CSSProperties}
+                style={{ "--preview-accent": swatchColor } as CSSProperties}
                 aria-hidden="true"
               />
               <span className={styles.previewName}>{data.preview.productName}</span>
             </div>
             <div className={styles.previewNav}>
               {data.preview.mobileNavLabels.map((label) => (
-                <span key={label}>{label}</span>
+                <span key={label}>{t(label)}</span>
               ))}
             </div>
-            <p className={styles.fieldNote}>{data.preview.footerNote}</p>
+            <p className={styles.fieldNote}>{t(data.preview.footerNote)}</p>
           </div>
         </div>
       </Card>
 
       <Alert tone="info" title="Branding scope">
-        {data.note} Global account and platform console keep the neutral Dexotic theme.
+        {t("{note} Global account and platform console keep the neutral DexSkill theme.", { note: t(data.note) })}
       </Alert>
     </div>
   );

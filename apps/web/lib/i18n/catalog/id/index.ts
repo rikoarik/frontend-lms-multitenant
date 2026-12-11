@@ -1,6 +1,8 @@
 import { common } from "./common";
 import { shell } from "./shell";
 import { marketing } from "./marketing";
+import { support } from "./support";
+import { legal } from "./legal";
 import { auth } from "./auth";
 import { onboarding } from "./onboarding";
 import { account } from "./account";
@@ -39,6 +41,8 @@ export const idCatalog: Catalog = {
   ...common,
   ...shell,
   ...marketing,
+  ...support,
+  ...legal,
   ...auth,
   ...onboarding,
   ...account,

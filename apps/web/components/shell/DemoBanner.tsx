@@ -6,7 +6,7 @@ import { useApp } from "@/lib/api/context";
 import type { Scenario } from "@/lib/api/types";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icons";
-import { useI18n } from "@/lib/i18n/provider";
+import { useT } from "@/lib/i18n/provider";
 import styles from "./shell.module.css";
 
 const SCENARIOS: { value: Scenario; label: string }[] = [
@@ -23,7 +23,7 @@ const SCENARIOS: { value: Scenario; label: string }[] = [
 ];
 
 export function DemoBanner() {
-  const { t, locale } = useI18n();
+  const t = useT();
   const { isDemo, ports, scenario, setScenario, switchIdentity, busy, session } = useApp();
   const router = useRouter();
   const [identities, setIdentities] = useState<{ id: string; name: string; persona: string }[]>([]);
@@ -40,9 +40,9 @@ export function DemoBanner() {
   if (!isDemo) return null;
 
   return (
-    <div className={styles.banner} role="status" aria-label={t("Demo data notice")}>
+    <div className={styles.banner} role="status" aria-label={t("Demo data notice")} data-demo-banner="true">
       <span className={styles.bannerLabel}>
-        <Icon name="info" size={16} /> {locale === "id" ? "Data demo — sintetis" : "Demo data — synthetic"}
+        <Icon name="info" size={16} /> {t("Demo data: synthetic")}
       </span>
       <span className={styles.bannerText}>
         {error ??

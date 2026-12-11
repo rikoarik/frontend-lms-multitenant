@@ -10,10 +10,13 @@ import type {
   AuditPayload,
   AuthPayload,
   BillingPayload,
+  BranchGrantInput,
+  BranchGrantMutationResult,
   BranchInput,
   BranchesPayload,
   BrandingInput,
   BrandingPayload,
+  BrandingSaveResult,
   BuilderPayload,
   CalendarPayload,
   CertificateInput,
@@ -74,7 +77,14 @@ import type {
   PlatformUsagePayload,
   PlatformWhiteLabelPayload,
   PortErrorCode,
+  LegalHoldCreateInput,
+  LegalHoldRevokeInput,
+  SupportTicketCloseInput,
+  SupportTicketCreateInput,
+  SupportTicketReplyInput,
+  PrivacyExecuteInput,
   PrivacyPayload,
+  PrivacyVerifyInput,
   ProvisionResult,
   PublishCourseVersionInput,
   PublishGradesInput,
@@ -82,6 +92,8 @@ import type {
   RecoveryPayload,
   Scenario,
   SessionVM,
+  RegisterInput,
+  RegisterResult,
   SignInInput,
   SignInResult,
   SlugCheckResult,
@@ -94,6 +106,7 @@ import type {
   UserVM,
   VerifyMfaResult,
   WhiteLabelPayload,
+  WhiteLabelSubmitInput,
   WorkspaceMode,
   WorkspacesPayload,
   RolesPayload,
@@ -107,6 +120,7 @@ import type {
   LiveRoomPayload,
   LiveSessionsPayload,
   CheckoutInput,
+  RefreshCheckoutInput,
   CheckoutPayload,
   CommerceOpsPayload,
   CommerceReportPayload,
@@ -140,6 +154,7 @@ import type {
   ModerationDecisionInput,
   ComplianceOverrideInput,
   RefundInput,
+  RefundResult,
   SaveListingInput,
   StorefrontPayload,
   SendTutorInput,
@@ -272,11 +287,11 @@ export interface ScreenQuery {
 }
 
 export interface SessionPort {
-  get(): Promise<SessionVM>;
+  get(): Promise<SessionVM | null>;
   switchTenant(tenantId: string): Promise<SessionVM>;
   switchBranch(branchId: string | "all"): Promise<SessionVM>;
   switchMode(mode: WorkspaceMode): Promise<SessionVM>;
-  refresh(): Promise<SessionVM>;
+  refresh(): Promise<SessionVM | null>;
 }
 
 export interface ScreenDataPort {
@@ -302,8 +317,11 @@ export interface DemoControlPort {
 }
 
 export interface ActionPort {
+  registerAccount(input: RegisterInput): Promise<RegisterResult>;
   startSignIn(input: SignInInput): Promise<SignInResult>;
   verifyMfa(input: { challengeId: string; code: string }): Promise<VerifyMfaResult>;
+  requestEmailVerification(input: { email: string }): Promise<void>;
+  confirmEmailVerification(input: { token: string }): Promise<"done" | "invalid_token">;
   requestPasswordReset(input: { email: string }): Promise<PasswordResetResult>;
   completePasswordReset(input: { token: string; password: string; confirm: string }): Promise<PasswordResetResult>;
   updatePreferences(input: {
@@ -314,7 +332,18 @@ export interface ActionPort {
   }): Promise<{ status: "saved" | "error"; message: string }>;
   revokeSession(input: { sessionId: string }): Promise<{ status: "revoked" | "error"; message: string }>;
   requestAccountExport(): Promise<{ status: "queued" | "error"; message: string }>;
-  requestAccountDeletion(input: { confirmation: string }): Promise<{ status: "scheduled" | "error"; message: string }>;
+  verifyPrivacyRequest(input: PrivacyVerifyInput): Promise<TenantMutationResult>;
+  executePrivacyRequest(input: PrivacyExecuteInput): Promise<TenantMutationResult>;
+  createLegalHold(input: LegalHoldCreateInput): Promise<TenantMutationResult>;
+  revokeLegalHold(input: LegalHoldRevokeInput): Promise<TenantMutationResult>;
+  createSupportTicket(input: SupportTicketCreateInput): Promise<TenantMutationResult>;
+  replySupportTicket(input: SupportTicketReplyInput): Promise<TenantMutationResult>;
+  closeSupportTicket(input: SupportTicketCloseInput): Promise<TenantMutationResult>;
+  submitWhiteLabel(input: WhiteLabelSubmitInput): Promise<TenantMutationResult>;
+  requestAccountDeletion(input: { confirmation: string }): Promise<{
+    status: "scheduled" | "recorded" | "error";
+    message: string;
+  }>;
   acceptInvitation(invitationId: string): Promise<InvitationResult>;
   declineInvitation(invitationId: string): Promise<InvitationResult>;
   checkSlug(slug: string): Promise<SlugCheckResult>;
@@ -327,9 +356,10 @@ export interface ActionPort {
   }): Promise<ProvisionResult>;
   toggleChecklistItem(itemId: string): Promise<{ status: "updated" | "blocked"; message: string }>;
   saveBranch(input: BranchInput): Promise<TenantMutationResult>;
+  setBranchGrant(input: BranchGrantInput): Promise<BranchGrantMutationResult>;
   inviteMember(input: InviteMemberInput): Promise<TenantMutationResult>;
   importMembers(input: ImportMembersInput): Promise<TenantMutationResult>;
-  saveBranding(input: BrandingInput): Promise<TenantMutationResult>;
+  saveBranding(input: BrandingInput, signal?: AbortSignal): Promise<BrandingSaveResult>;
   requestTenantChange(input: TenantChangeInput): Promise<TenantMutationResult>;
   requestPlatformChange(input: PlatformChangeInput): Promise<PlatformChangeResult>;
   saveCourseDraft(input: CourseDraftInput): Promise<LearningMutationResult>;
@@ -341,13 +371,18 @@ export interface ActionPort {
   gradeSubmission(input: GradeInput): Promise<LearningMutationResult>;
   publishGrades(input: PublishGradesInput): Promise<LearningMutationResult>;
   saveAnnouncement(input: AnnouncementInput): Promise<LearningMutationResult>;
+  publishAnnouncement(input: { tenantSlug: string; announcementId: string }): Promise<LearningMutationResult>;
   requestMediaUpload(input: MediaUploadInput): Promise<LearningMutationResult>;
   issueCertificate(input: CertificateInput): Promise<LearningMutationResult>;
   enrollInOffering(input: EnrollOfferingInput): Promise<LearningMutationResult>;
+  completeLesson(input: { offeringId: string; lessonId: string }): Promise<LearningMutationResult>;
+  startAttempt(input: { assessmentId: string }): Promise<LearningMutationResult>;
+  saveAttempt(input: SubmitAttemptInput): Promise<LearningMutationResult>;
   submitAttempt(input: SubmitAttemptInput): Promise<LearningMutationResult>;
   saveLearnerAssignment(input: SaveLearnerAssignmentInput): Promise<LearningMutationResult>;
   updateNotificationPreference(input: NotificationPreferenceInput): Promise<LearningMutationResult>;
   markNotificationRead(input: MarkNotificationReadInput): Promise<LearningMutationResult>;
+  setLiveParticipationConsent(input: { tenantSlug: string; sessionId: string; granted: boolean }): Promise<LearningMutationResult>;
   scheduleExamSession(input: ScheduleExamSessionInput): Promise<LearningMutationResult>;
   decideExamIncident(input: ExamDecisionInput): Promise<LearningMutationResult>;
   grantExamAccommodation(input: ExamAccommodationInput): Promise<LearningMutationResult>;
@@ -359,12 +394,18 @@ export interface ActionPort {
   insertDraft(input: InsertDraftInput): Promise<LearningMutationResult>;
   decideSuggestion(input: DecideSuggestionInput): Promise<LearningMutationResult>;
   updateAIProvider(input: { providerId: string; enabled: boolean }): Promise<LearningMutationResult>;
-  updateAIRetention(input: { days: number }): Promise<LearningMutationResult>;
-  updateAIConsent(input: { granted: boolean }): Promise<LearningMutationResult>;
+  updateAIRetention(input: { days: number; tenantSlug?: string }): Promise<LearningMutationResult>;
+  updateAIConsent(input: {
+    granted: boolean;
+    /** Defaults to the tutor feature when omitted. */
+    feature?: "tutor" | "authoring";
+    tenantSlug?: string;
+  }): Promise<LearningMutationResult>;
   correctAttendance(input: CorrectAttendanceInput): Promise<LearningMutationResult>;
   submitCheckout(input: CheckoutInput): Promise<LearningMutationResult>;
-  reQuoteCheckout(input: { listingId: string }): Promise<LearningMutationResult>;
-  requestRefund(input: RefundInput): Promise<LearningMutationResult>;
+  refreshCheckoutStatus(input: RefreshCheckoutInput): Promise<LearningMutationResult>;
+  reQuoteCheckout(input: { listingId: string; tenantSlug?: string }): Promise<LearningMutationResult>;
+  requestRefund(input: RefundInput): Promise<RefundResult>;
   saveListingPrice(input: SaveListingInput): Promise<LearningMutationResult>;
   exportCommerceReport(input: ExportCommerceInput): Promise<LearningMutationResult>;
   correctSchoolAttendance(input: SchoolAttendanceInput): Promise<LearningMutationResult>;
@@ -374,6 +415,28 @@ export interface ActionPort {
   reportCommunityPost(input: ReportPostInput): Promise<LearningMutationResult>;
   decideModerationItem(input: ModerationDecisionInput): Promise<LearningMutationResult>;
   overrideCompliance(input: ComplianceOverrideInput): Promise<LearningMutationResult>;
+  createCorporateGroup?(input: {
+    tenantSlug: string;
+    name: string;
+    description: string;
+  }): Promise<LearningMutationResult>;
+  assignCorporatePathToGroup?(input: {
+    tenantSlug: string;
+    pathId: string;
+    groupId: string;
+    dueAt: string;
+  }): Promise<LearningMutationResult>;
+  addCorporateGroupMember?(input: {
+    tenantSlug: string;
+    groupId: string;
+    userId: string;
+    role: "member" | "supervisor";
+  }): Promise<LearningMutationResult>;
+  removeCorporateGroupMember?(input: {
+    tenantSlug: string;
+    groupId: string;
+    userId: string;
+  }): Promise<LearningMutationResult>;
   requestReportExport(input: RequestExportInput): Promise<LearningMutationResult>;
   toggleAutomationRule(input: ToggleAutomationInput): Promise<LearningMutationResult>;
 }

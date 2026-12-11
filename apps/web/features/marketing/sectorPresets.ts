@@ -23,7 +23,7 @@ export const SECTOR_PREVIEW: Record<PresetKey, SectorPreviewData> = {
     icon: "graduation",
     orgInitials: "NI",
     orgName: "Nusantara Institute",
-    domainLabel: "nusantara.dexotic.demo",
+    domainLabel: "nusantara.dexskill.demo",
     greeting: "Good morning, Rani",
     statusLabel: "School preset · 2 branches",
     navItems: [
@@ -52,7 +52,7 @@ export const SECTOR_PREVIEW: Record<PresetKey, SectorPreviewData> = {
     icon: "book",
     orgInitials: "CU",
     orgName: "Cendekia University",
-    domainLabel: "cendekia.dexotic.demo",
+    domainLabel: "cendekia.dexskill.demo",
     greeting: "Good morning, Prof. Adi",
     statusLabel: "Higher education · 4 faculties",
     navItems: [
@@ -81,7 +81,7 @@ export const SECTOR_PREVIEW: Record<PresetKey, SectorPreviewData> = {
     icon: "calendar",
     orgInitials: "KL",
     orgName: "Karya LPK Studio",
-    domainLabel: "karya.dexotic.demo",
+    domainLabel: "karya.dexskill.demo",
     greeting: "Good morning, Hendra",
     statusLabel: "Training center · 6 active batches",
     navItems: [
@@ -139,7 +139,7 @@ export const SECTOR_PREVIEW: Record<PresetKey, SectorPreviewData> = {
     icon: "credit-card",
     orgInitials: "AK",
     orgName: "Aksara Craft",
-    domainLabel: "aksara.dexotic.demo",
+    domainLabel: "aksara.dexskill.demo",
     greeting: "Good morning, Nadia",
     statusLabel: "Creator academy · storefront live",
     navItems: [
@@ -168,7 +168,7 @@ export const SECTOR_PREVIEW: Record<PresetKey, SectorPreviewData> = {
     icon: "users",
     orgInitials: "KB",
     orgName: "Komunitas Belajar",
-    domainLabel: "komunitas.dexotic.demo",
+    domainLabel: "komunitas.dexskill.demo",
     greeting: "Good morning, Laras",
     statusLabel: "Community · 12 study groups",
     navItems: [

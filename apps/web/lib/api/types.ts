@@ -54,6 +54,7 @@ export type IconName =
   | "building"
   | "calendar"
   | "chart"
+  | "chat"
   | "check"
   | "chevron-down"
   | "chevron-right"
@@ -147,6 +148,7 @@ export interface UserVM {
 
 export interface SessionVM {
   user: UserVM;
+  canCreateWorkspace?: boolean;
   memberships: MembershipVM[];
   activeTenantId: string | null;
   activeBranchId: string | "all";
@@ -166,6 +168,7 @@ export type Scenario =
   | "pending";
 
 export type PortErrorCode =
+  | "session_expired"
   | "denied"
   | "not_found"
   | "timeout"
@@ -202,6 +205,7 @@ export interface ColumnVM {
 
 export interface CellVM {
   text: string;
+  textVars?: Record<string, string | number>;
   sub?: string;
   kind?: "text" | "badge" | "mono" | "link" | "strong";
   tone?: StatusTone;
@@ -211,6 +215,7 @@ export interface CellVM {
 export interface RowVM {
   id: string;
   href?: string;
+  actionLabel?: string;
   cells: Record<string, CellVM>;
 }
 
@@ -370,7 +375,11 @@ export interface AccountProfilePayload {
     productUpdates: boolean;
   };
   sessions: SessionDeviceVM[];
-  exportRequest?: { id: string; status: "queued" | "ready" | "expired"; requestedAt: string };
+  exportRequest?: {
+    id: string;
+    status: "queued" | "ready" | "expired" | "denied";
+    requestedAt: string;
+  };
   deletionRequest?: { status: "pending_verification" | "scheduled"; requestedAt: string };
   dataCategories: string[];
 }
@@ -431,16 +440,22 @@ export interface SetupStepVM {
   status: "done" | "current" | "pending";
 }
 
-export interface OnboardingSetupPayload {
+interface OnboardingSetupContent {
   steps: SetupStepVM[];
-  templates: TemplateCardVM[];
+  templates: (Pick<TemplateCardVM, "key" | "label" | "terminology"> & { description?: string })[];
+  requirements: string[];
+}
+
+export type OnboardingSetupPayload = OnboardingSetupContent & ({
+  mode: "demo";
   defaultTemplate: PresetKey;
   slugSuggestion: string;
   trialDays: number;
   ownershipOptions: { value: string; label: string; detail: string }[];
   branchSeed: string[];
-  requirements: string[];
-}
+} | {
+  mode: "live";
+});
 
 export interface CsvIssueVM {
   row: number;
@@ -588,7 +603,7 @@ export interface BranchesPayload {
   note: string;
 }
 
-export type MemberStatus = "active" | "invited" | "suspended" | "expired";
+export type MemberStatus = "active" | "invited" | "suspended" | "expired" | "revoked";
 
 export interface MemberVM {
   id: string;
@@ -642,6 +657,26 @@ export interface PermissionAreaVM {
   grants: Record<string, GrantLevel>;
 }
 
+/** One member's verified branch access (membership → branch grant). */
+export interface BranchGrantVM {
+  membershipId: string;
+  userId: string;
+  email: string;
+  displayName: string;
+  role: string;
+  status: string;
+  branchId: string;
+  branchCode: string;
+  branchName: string;
+}
+
+export interface BranchGrantInput {
+  tenantSlug: string;
+  membershipId: string;
+  branchId: string;
+  granted: boolean;
+}
+
 export interface RolesPayload {
   scope: TenantScopeVM;
   roles: RoleCardVM[];
@@ -651,6 +686,14 @@ export interface RolesPayload {
     legend: { level: GrantLevel; label: string }[];
   };
   branchGrants: TableVM;
+  /** Verified grant records for the editor; empty for non-owner/admin callers. */
+  grants: BranchGrantVM[];
+  /** Members an owner/admin may assign, with their current branch labels. */
+  members: { membershipId: string; email: string; displayName: string; role: string; status: string }[];
+  /** Branches offered in the grant editor (tenant branches visible to the caller). */
+  branches: { id: string; code: string; name: string }[];
+  /** True only for owner/admin: grant write controls are enabled. */
+  canManageGrants: boolean;
   highRisk: {
     roleId: string;
     title: string;
@@ -816,10 +859,20 @@ export interface PolicyFieldVM {
 export interface ExportRequestVM {
   id: string;
   scope: string;
+  /** Raw Go kind (export|delete|rectify|guardian-change); `scope` is its humanized label. */
+  kind?: string;
+  /** Raw Go state (requested|verifying|in_review|executing|completed|rejected|blocked_legal_hold). */
+  state?: string;
+  subjectUserId?: string;
   requestedBy: string;
   requestedAt: string;
   status: "queued" | "processing" | "ready" | "expired" | "denied";
   statusLabel: string;
+  canBegin?: boolean;
+  canApprove?: boolean;
+  canReject?: boolean;
+  canExecute?: boolean;
+  executeDisabledReason?: string;
   expiresAt?: string;
   note?: string;
 }
@@ -837,6 +890,10 @@ export interface PrivacyPayload {
   exportTable: TableVM;
   requestDisabledReason: string;
   notes: string[];
+  /** WP14-C legal holds; absent in older demo payloads renders no card. */
+  legalHolds?: LegalHoldVM[];
+  legalHoldsUnavailable?: boolean;
+  legalHoldDisabledReason?: string;
 }
 
 export interface AuditPayload {
@@ -860,9 +917,13 @@ export interface AuditPayload {
     warning: string;
   };
   notes: string[];
+  /** WP14-D support tickets; absent in demo payloads renders no card. */
+  supportTickets?: SupportTicketVM[];
+  supportTicketsUnavailable?: boolean;
 }
 
 export type WhiteLabelStatus =
+  | "draft"
   | "requested"
   | "review"
   | "quoted"
@@ -908,9 +969,25 @@ export interface WhiteLabelPayload {
     tone: StatusTone;
   }[];
   approval: { note: string; disclaimer: string; storePolicyNote: string };
-  requestDisabledReason: string;
+  /** Server submission policy (Go `SubmissionPolicy`); present only on live payloads. */
+  submitAllowed?: boolean;
+  requestDisabledReason?: string;
   configDisabledReason: string;
   limitations: string[];
+}
+
+/** TN-11: submit one white-label request (Go `submitWhiteLabelReq`). Records a request only; never builds an app. */
+export interface WhiteLabelSubmitInput {
+  packageName: string;
+  appName: string;
+  bundleId: string;
+  /** Optional hostname without scheme/port/path; sent lowercased/trimmed. */
+  domain?: string;
+  /** Optional `#RRGGBB` accent; sent trimmed/uppercased. */
+  themeAccent?: string;
+  /** Optional file reference, not a path. */
+  iconRef?: string;
+  note?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -974,9 +1051,10 @@ export interface PlatformTenantDetailVM {
 export type PlanVersionStatus = "published" | "draft" | "retired";
 
 export interface PlanLimitVM {
-  key: "learners" | "storage_gb" | "ai_messages";
+  key: string;
   label: string;
-  value: number;
+  /** Null means the administrator has not published this limit; never rendered as zero. */
+  value: number | null;
   valueLabel: string;
 }
 
@@ -1453,6 +1531,7 @@ export interface BuilderPayload {
     locked: boolean;
     lockedReason?: string;
     autosaveNote: string;
+    revision?: number;
   };
   sections: BuilderSectionVM[];
   lesson: { id: string; title: string; blocks: LessonBlockVM[]; note: string } | null;
@@ -1518,6 +1597,7 @@ export interface OfferingVM {
   tone: StatusTone;
   branchLabel: string;
   enrollmentPolicy: string;
+  access?: OfferingAccess;
   accessDuration: string;
   rosterHref: string;
 }
@@ -1734,6 +1814,7 @@ export interface EvaluationItemVM {
 
 export interface EvaluationAnswerVM {
   id: string;
+  questionId: string;
   prompt: string;
   answer: string;
   correctAnswer: string;
@@ -1826,6 +1907,8 @@ export interface CalendarEventVM {
 }
 
 export interface AnnouncementDraftVM {
+  id?: string;
+  canAuthor: boolean;
   subject: string;
   body: string;
   audience: string;
@@ -1954,6 +2037,14 @@ export interface TeachOverviewPayload {
 // Action contracts (mutations requested by the UI; authoritative result comes from the port)
 // ---------------------------------------------------------------------------
 
+export interface RegisterInput {
+  email: string;
+  displayName: string;
+  password: string;
+}
+
+export type RegisterResult = "created" | "conflict" | "invalid";
+
 export interface SignInInput {
   email: string;
   password: string;
@@ -1987,6 +2078,7 @@ export interface SlugCheckResult {
 
 export type ProvisionResult =
   | { status: "queued"; caseId: string; message: string }
+  | { status: "created"; tenantSlug: string; tenantName: string; message: string }
   | { status: "validation_error"; message: string; fields: string[] }
   | { status: "denied"; message: string };
 
@@ -2017,18 +2109,39 @@ export interface InviteMemberInput {
   message?: string;
 }
 
+export interface ImportMemberRowInput {
+  name?: string;
+  email: string;
+  role: string;
+  /** CSV branch value. The API rejects it: an invitation carries no branch. */
+  branch?: string;
+}
+
 export interface ImportMembersInput {
   fileName: string;
   validRows: number;
   skippedRows: number;
+  /**
+   * Parsed CSV rows exactly as previewed. Absent when the client has no file to
+   * send yet, in which case the action reports that instead of posting counts.
+   */
+  rows?: ImportMemberRowInput[];
 }
 
 export interface BrandingInput {
+  tenantSlug: string;
   accent: string;
-  terminology: Record<string, string>;
-  locale: Locale;
-  timeZone: string;
+  demoSettings?: { terminology: Record<string, string>; locale: Locale; timeZone: string };
 }
+
+export type BrandingSaveResult =
+  | { status: "saved"; message: string; accent: string; savedAt: string }
+  | Extract<TenantMutationResult, { status: "validation_error" | "blocked" | "requires_reauth" }>;
+
+export type BranchGrantMutationResult =
+  | { status: "saved"; message: string }
+  | { status: "blocked"; message: string }
+  | { status: "validation_error"; message: string; fields: string[] };
 
 export type TenantChangeInput =
   | { kind: "module_activation"; moduleId: string; reason: string }
@@ -2038,6 +2151,96 @@ export type TenantChangeInput =
   | { kind: "white_label"; packageId: string; reason: string }
   | { kind: "owner_transfer"; recipientEmail: string; reason: string }
   | { kind: "member_suspend"; memberId: string; reason: string };
+
+/** WP14-B: one step of the Go privacy verification workflow (begin|approve|reject). */
+export interface PrivacyVerifyInput {
+  requestId: string;
+  decision: "begin" | "approve" | "reject";
+  /** Required client-side for reject; recorded on the Go request event. */
+  reason?: string;
+}
+
+export interface PrivacyExecuteInput {
+  requestId: string;
+}
+
+/** WP14-C: place a tenant-wide or per-user legal hold (Go `LegalHoldInput`). */
+export interface LegalHoldCreateInput {
+  scope: "tenant" | "user";
+  subjectUserId?: string;
+  reason: string;
+}
+
+/** WP14-C: revoke a legal hold with a reason; the row is kept for audit. */
+export interface LegalHoldRevokeInput {
+  holdId: string;
+  reason: string;
+}
+
+/** WP14-D: open a tenant support ticket (Go `ticketInput`). */
+export interface SupportTicketCreateInput {
+  subject: string;
+  body: string;
+}
+
+/** WP14-D: reply or add a staff internal note (internal notes never reach the requester). */
+export interface SupportTicketReplyInput {
+  ticketId: string;
+  body: string;
+  internal?: boolean;
+}
+
+/** WP14-D: close a ticket (owner/admin only on the server). */
+export interface SupportTicketCloseInput {
+  ticketId: string;
+}
+
+/** WP14-D: one entry in a ticket's append-only history (Go `ticketEventDTO`). */
+export interface SupportTicketEventVM {
+  id: string;
+  /** Raw Go kind (message|internal_note|state). */
+  kind: string;
+  body: string;
+  fromState?: string;
+  toState?: string;
+  actorId?: string;
+  createdAt: string;
+}
+
+/** TN-10 support-ticket row as returned by the Go privacy API. */
+export interface SupportTicketVM {
+  id: string;
+  requesterId: string;
+  subject: string;
+  /** Raw Go state (open|pending|closed). */
+  state: string;
+  createdAt: string;
+  updatedAt: string;
+  closed: boolean;
+  /** Staff (owner/admin) may close and write internal notes; server rechecks. */
+  canCloseSupport: boolean;
+  canReply: boolean;
+  canInternalNote: boolean;
+  closeDisabledReason?: string;
+  /** Visible history as filtered by Go (internal notes staff-only); absent → not loaded. */
+  events?: SupportTicketEventVM[];
+}
+
+/** TN-09 legal-hold row as returned by the Go privacy API. */
+export interface LegalHoldVM {
+  id: string;
+  /** Raw Go scope (tenant|user). */
+  scope: string;
+  subjectUserId?: string;
+  reason: string;
+  active: boolean;
+  createdAt: string;
+  createdBy?: string;
+  revokedBy?: string;
+  revokeReason?: string;
+  revokedAt?: string;
+  canRevoke?: boolean;
+}
 
 export type TenantMutationResult =
   | { status: "saved" | "queued" | "recorded"; message: string; requestId?: string }
@@ -2087,6 +2290,11 @@ export interface CourseDraftInput {
   /** The client's base version; a published version id is always rejected. */
   baseVersionId?: string;
   autosave: boolean;
+  outlineEdit?: {
+    expectedDraftRevision: number;
+    visibility: CourseVisibility;
+    textLesson?: { sectionId?: string; sectionTitle: string; title: string; body: string };
+  };
 }
 
 export interface PublishCourseVersionInput {
@@ -2095,6 +2303,8 @@ export interface PublishCourseVersionInput {
   reason: string;
   confirm: boolean;
 }
+
+export type OfferingAccess = "invite" | "open" | "paid";
 
 export interface OfferingInput {
   /** Omit to create; present to edit an existing offering. */
@@ -2106,6 +2316,7 @@ export interface OfferingInput {
   endAt: string;
   capacity: number;
   enrollmentPolicy: string;
+  access?: OfferingAccess;
   accessDuration: string;
   timezone: string;
 }
@@ -2129,6 +2340,7 @@ export interface AssessmentRulesInput {
 }
 
 export interface AssignmentRubricInput {
+  id?: string;
   criterion: string;
   weight: number;
   levels: string[];
@@ -2141,12 +2353,14 @@ export interface AssignmentInput {
   dueAt: string;
   timezone: string;
   latePolicy: string;
+  feedbackMode?: string;
   rubric: AssignmentRubricInput[];
 }
 
 export interface GradeInput {
   submissionId: string;
   score: number;
+  answers?: { questionId: string; awarded: number; feedback?: string }[];
   feedback: string;
   /** Required when the submission already has a released or recorded grade. */
   reason?: string;
@@ -2159,26 +2373,43 @@ export interface PublishGradesInput {
 }
 
 export interface AnnouncementInput {
+  tenantSlug?: string;
   subject: string;
   body: string;
   audience: string;
   scheduledAt?: string;
 }
 
-export interface MediaUploadInput {
-  fileName: string;
-  sizeMb: number;
-  kind: MediaKind;
-}
+export type MediaUploadInput =
+  | { fileName: string; sizeMb: number; kind: MediaKind }
+  | { file: File; tenantSlug: string; kind: MediaKind; signal?: AbortSignal };
 
 export interface CertificateInput {
   certificateId: string;
+  tenantSlug?: string;
   intent: "issue" | "revoke";
   reason?: string;
 }
 
+/**
+ * Server receipt returned by actions that create a durable record. Fields are
+ * only what the API actually returned; `amount` is a server-formatted label.
+ */
+export interface MutationReceipt {
+  id: string;
+  amount: string;
+  recordStatus: string;
+  paymentStatus: string;
+  reused: boolean;
+}
+
 export type LearningMutationResult =
-  | { status: "saved" | "published" | "queued" | "recorded" | "issued" | "revoked"; message: string; requestId?: string }
+  | {
+      status: "saved" | "published" | "queued" | "recorded" | "issued" | "revoked";
+      message: string;
+      requestId?: string;
+      receipt?: MutationReceipt;
+    }
   | { status: "validation_error"; message: string; fields: string[] }
   | { status: "blocked"; message: string };
 
@@ -2365,6 +2596,8 @@ export interface AttemptQuestionVM {
   points: number;
   answered: boolean;
   flagged: boolean;
+  savedValues?: string[];
+  kind?: string;
 }
 
 export interface LearnerAttemptPayload {
@@ -2381,6 +2614,7 @@ export interface LearnerAttemptPayload {
     aiRestriction: string;
     serverTimeNote: string;
   };
+  attemptId?: string;
   state: AttemptState;
   stateLabel: string;
   tone: StatusTone;
@@ -2440,6 +2674,7 @@ export interface LearnerAssignmentPayload {
     feedback: string | null;
     gradeLabel: string | null;
   };
+  submissionText: string;
   state: LearnerAssignmentState;
   stateLabel: string;
   tone: StatusTone;
@@ -2540,7 +2775,9 @@ export interface EnrollOfferingInput {
 
 export interface SubmitAttemptInput {
   assessmentId: string;
-  answers: { questionId: string; value: string }[];
+  attemptId?: string;
+  tenantSlug?: string;
+  answers: ({ questionId: string; value: string; values?: never } | { questionId: string; values: string[]; value?: never })[];
   flagged: string[];
 }
 
@@ -2764,12 +3001,28 @@ export interface AIProviderVM {
   maskedPlaceholder: string;
 }
 
+export interface AIConsentVM {
+  feature: "tutor" | "authoring";
+  label: string;
+  granted: boolean;
+  noticeVersion: string;
+  updatedAt?: string;
+}
+
 export interface AISettingsPayload {
   scope: LearningScopeVM;
   providers: AIProviderVM[];
   quota: { used: number; limit: number; remainingLabel: string; resetsAt: string };
   retention: { days: number; note: string };
-  consent: { required: boolean; granted: boolean; note: string };
+  consent: {
+    required: boolean;
+    granted: boolean;
+    note: string;
+    /** Live only: one row per AI feature, each with its own decision. */
+    features?: AIConsentVM[];
+    /** Live only: the signed-in user may change their own consent. */
+    canManage?: boolean;
+  };
   verifyDisabledReason: string;
   policy: string;
   notices: NoticeVM[];
@@ -2827,6 +3080,7 @@ export interface LiveSessionsPayload {
   sessions: LiveSessionVM[];
   table: TableVM;
   selected: LiveSessionVM | null;
+  reviewHref?: string;
   createDisabledReason?: string;
   policies: string[];
   notices: NoticeVM[];
@@ -2839,7 +3093,7 @@ export interface LiveLobbyPayload {
   scope: LearningScopeVM;
   session: { id: string; title: string; host: string; scheduleLabel: string; timezone: string };
   checks: { id: string; label: string; state: LiveDeviceState; note: string }[];
-  consent: { required: boolean; granted: boolean; note: string };
+  consent: { required: boolean; granted: boolean; note: string; canGrant?: boolean; canRevoke?: boolean };
   joinDisabledReason?: string;
   fallbackNote: string;
   policies: string[];
@@ -2869,12 +3123,24 @@ export interface LiveRoomPayload {
   notes: string[];
 }
 
+export interface LiveReviewAttendanceVM {
+  id: string;
+  name: string;
+  joinedAt: string | null;
+  leftAt: string | null;
+  note?: string;
+}
+
 export interface LiveReviewPayload {
   scope: LearningScopeVM;
-  session: { id: string; title: string; startedAt: string };
-  attendance: { id: string; name: string; joinedAt: string; leftAt: string; durationLabel: string; note?: string }[];
-  counts: { joined: number; absent: number; corrected: number };
+  session: { id: string; title: string; startedAt: string | null; timezone?: string; branchLabel?: string | null };
+  attendance: (LiveReviewAttendanceVM & (
+    | { minutes: number | null; durationLabel?: never }
+    | { minutes?: never; durationLabel: string }
+  ))[];
+  counts: { joined: number; absent: number | null; corrected: number | null };
   correctionPolicy: string;
+  correctionDisabledReason?: string;
   recording: { state: "processing" | "ready" | "failed"; label: string; tone: StatusTone; retryDisabledReason: string };
   history: TimelineEventVM[];
   notices: NoticeVM[];
@@ -2947,6 +3213,11 @@ export interface CheckoutPayload {
   cart: { listingId: string; title: string; quantity: number; unitPrice: MoneyVM; lineTotal: MoneyVM }[];
   quote: {
     id: string;
+    /**
+     * Opaque server cart revision captured when this screen was rendered.
+     * Checkout is rejected unless it still matches the locked cart.
+     */
+    revision: string;
     state: QuoteState;
     stateLabel: string;
     tone: StatusTone;
@@ -3019,8 +3290,21 @@ export interface CommerceOpsPayload {
   orders: CommerceOrderVM[];
   table: TableVM;
   disputes: { id: string; orderId: string; state: "open" | "under_review" | "resolved"; stateLabel: string; tone: StatusTone; note: string }[];
-  reconciliation: { id: string; ledger: "commerce" | "saas"; label: string; amount: MoneyVM; state: string; tone: StatusTone }[];
-  counts: { pending: number; paid: number; refunded: number; disputed: number };
+  reconciliation: {
+    id: string;
+    ledger: "commerce" | "saas";
+    label: string;
+    reference?: string;
+    amount: MoneyVM;
+    state: string;
+    tone: StatusTone;
+  }[];
+  reconciliationStatus: "ready" | "denied" | "unavailable";
+  counts: { pending: number; paid: number; partiallyRefunded?: number; refunded: number; disputed?: number };
+  disputesUnavailable?: boolean;
+  refundQuotes?: Record<string, { paymentId: string; amount: MoneyVM; simulated: boolean }>;
+  settlementLimit?: number;
+  refundDisabledReason?: string;
   refundPolicy: string;
   notices: NoticeVM[];
   notes: string[];
@@ -3028,9 +3312,15 @@ export interface CommerceOpsPayload {
 
 export interface CommerceReportPayload {
   scope: LearningScopeVM;
-  period: { label: string; from: string; to: string };
+  period: { label: string; from: string; to: string } | null;
+  snapshotNote?: string;
+  settlementLimit?: number;
   metrics: { id: string; label: string; definition: string; value: string }[];
-  export: { state: "ready" | "empty" | "pending"; stateLabel: string; tone: StatusTone; disabledReason: string };
+  export: {
+    state: "ready" | "empty" | "pending" | "unavailable";
+    stateLabel: string;
+    tone: StatusTone;
+  } & ({ description: string; disabledReason?: never } | { disabledReason: string; description?: never });
   emptyNote: string;
   notices: NoticeVM[];
   notes: string[];
@@ -3039,12 +3329,39 @@ export interface CommerceReportPayload {
 export interface CheckoutInput {
   listingId: string;
   quoteId: string;
+  /**
+   * Workspace shown on the checkout screen. Required by the live adapter so the
+   * order is written to the workspace the buyer is looking at.
+   */
+  tenantSlug?: string;
+  /**
+   * Cart revision shown to the buyer. Required by the live adapter; the demo
+   * keeps its own quote semantics.
+   */
+  cartRevision?: string;
+}
+
+export interface RefreshCheckoutInput {
+  /** Order shown on the receipt. */
+  orderId: string;
+  /** Workspace whose order is being read; resolved by slug. */
+  tenantSlug?: string;
 }
 
 export interface RefundInput {
   orderId: string;
   reason: string;
+  tenantSlug?: string;
+  /** Expected selected payment (must match the refund receipt). */
+  paymentId?: string;
+  /** Expected remaining refundable amount in minor units, shown before submit. */
+  expectedAmountMinor?: number;
+  simulated?: boolean;
 }
+
+export type RefundResult = LearningMutationResult & {
+  refund?: { amount: MoneyVM; remaining: MoneyVM; orderStatus: string };
+};
 
 export interface SaveListingInput {
   listingId: string;
@@ -3116,6 +3433,10 @@ export interface SchoolRosterPayload {
 
 export interface AttendanceRowVM {
   id: string;
+  /** Live only: the attendance entry id a correction must target. */
+  attendanceId?: string;
+  source?: "manual" | "live";
+  minutes?: number;
   learnerName: string;
   state: "present" | "absent" | "late" | "excused";
   stateLabel: string;
@@ -3129,6 +3450,7 @@ export interface SchoolAttendancePayload {
   classLabel: string;
   classOptions?: { id: string; label: string }[];
   date: string;
+  manualEntry?: { learners: { id: string; name: string }[]; canRecord: boolean };
   rows: AttendanceRowVM[];
   table: TableVM;
   counts: { present: number; absent: number; late: number; excused: number };
@@ -3233,23 +3555,35 @@ export interface HeAcademicPayload {
   notes: string[];
 }
 
+export type HePeriodState = "draft" | "open" | "closed";
+
 export interface HeOfferingVM {
   id: string;
   code: string;
   title: string;
   credits: number;
-  lecturer: string;
-  enrolled: number;
+  lecturer?: string;
+  enrolled?: number;
   capacity: number;
-  waitlist: number;
-  state: "open" | "full" | "closed";
+  waitlist?: number;
+  state: HePeriodState | "full";
   stateLabel: string;
   tone: StatusTone;
+}
+
+export interface HeOfferingSemesterVM {
+  id: string;
+  name: string;
+  programName: string;
+  state: HePeriodState;
+  stateLabel: string;
 }
 
 export interface HeOfferingsPayload {
   scope: LearningScopeVM;
   offerings: HeOfferingVM[];
+  semesterOptions?: HeOfferingSemesterVM[];
+  semesterId?: string;
   table: TableVM;
   policy: string;
   notices: NoticeVM[];
@@ -3272,6 +3606,9 @@ export interface HeGradesPayload {
   offeringId: string;
   offeringLabel: string;
   offeringOptions?: { id: string; label: string }[];
+  semesterOptions?: { id: string; label: string }[];
+  learnerOptions?: { id: string; label: string }[];
+  selectedLearnerId?: string;
   rows: HeGradeRowVM[];
   table: TableVM;
   scale: { grade: string; min: number; points: number; label: string }[];
@@ -3282,9 +3619,14 @@ export interface HeGradesPayload {
 }
 
 export interface SchoolAttendanceInput {
+  tenantSlug?: string;
+  sessionDate?: string;
   classId: string;
   learnerId: string;
+  /** Live only: present when correcting an existing entry (decision S3). */
+  attendanceId?: string;
   state: "present" | "absent" | "late" | "excused";
+  minutes?: number;
   reason: string;
 }
 
@@ -3318,9 +3660,40 @@ export interface CorporateGroupVM {
   tone: StatusTone;
 }
 
+export interface CorporatePathVM {
+  id: string;
+  name: string;
+  programName: string;
+  itemCount: number;
+  requiredCount: number;
+  validityDays: number;
+  stateLabel: string;
+  tone: StatusTone;
+}
+
+export interface CorporateGroupMemberVM {
+  userId: string;
+  displayName: string;
+  role: "member" | "supervisor";
+}
+
 export interface CorporateGroupsPayload {
+  /** `catalogue` is the live tenant-wide program list; the demo models employee groups. */
+  variant?: "groups" | "catalogue";
   scope: LearningScopeVM;
   groups: CorporateGroupVM[];
+  /** Live only: employee groups with manager and headcount. */
+  groupsTable?: TableVM;
+  /** Live only: the signed-in role may create groups. */
+  canManage?: boolean;
+  /** Live only: rosters for every visible group, keyed by group id. */
+  groupRosters?: Record<string, CorporateGroupMemberVM[]>;
+  /** Live only: active workspace members offered as roster candidates. */
+  groupMemberOptions?: { userId: string; label: string; role: string }[];
+  /** Live only: the signed-in role may change group membership. */
+  canManageGroupMembers?: boolean;
+  /** Live only: the real learning paths, flattened for the catalogue list. */
+  paths?: CorporatePathVM[];
   table: TableVM;
   onboarding: { id: string; label: string; owner: string; state: "done" | "active" | "blocked"; note: string }[];
   policy: string;
@@ -3344,6 +3717,11 @@ export interface CorporateAssignmentsPayload {
   scope: LearningScopeVM;
   assignments: TrainingAssignmentVM[];
   table: TableVM;
+  /** Live only: active paths and groups that may receive a group assignment. */
+  assign?: {
+    pathOptions: { id: string; label: string }[];
+    groupOptions: { id: string; label: string }[];
+  };
   rules: string[];
   policy: string;
   notices: NoticeVM[];
@@ -3692,6 +4070,7 @@ export interface AutomationRunsPayload {
 export interface RequestExportInput {
   definitionId: string;
   format: "csv" | "xlsx";
+  tenantSlug?: string;
 }
 
 export interface ToggleAutomationInput {

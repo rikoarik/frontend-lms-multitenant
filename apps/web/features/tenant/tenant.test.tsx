@@ -71,20 +71,18 @@ describe("tenant ports (FE02 payload contracts)", () => {
       "organization",
     ]);
     expect(payload.domain.status).toBe("verified");
-    const invalid = await ports.actions.saveBranding({
-      accent: "not-a-colour",
-      terminology: { learner: "Student", course: "Subject" },
-      locale: "en",
-      timeZone: "Asia/Jakarta",
+    const demoSettings = {
+      terminology: { learner: "Student", course: "Subject" }, locale: "en", timeZone: "Asia/Jakarta",
+    } as const;
+    const input = { tenantSlug: payload.scope.slug, demoSettings };
+    const invalid = await ports.actions.saveBranding({ ...input, accent: "not-a-colour" });
+    expect(invalid).toMatchObject({ status: "validation_error", fields: ["accent"] });
+    const invalidTerms = await ports.actions.saveBranding({
+      ...input, accent: "", demoSettings: { ...demoSettings, terminology: { course: "Subject" } },
     });
-    expect(invalid.status).toBe("validation_error");
-    const valid = await ports.actions.saveBranding({
-      accent: payload.accent.value ?? "",
-      terminology: { learner: "Student", course: "Subject" },
-      locale: "en",
-      timeZone: "Asia/Jakarta",
-    });
-    expect(valid.status).toBe("saved");
+    expect(invalidTerms).toMatchObject({ status: "validation_error", fields: ["terminology"] });
+    const reset = await ports.actions.saveBranding({ ...input, accent: "" });
+    expect(reset).toMatchObject({ status: "saved", accent: "" });
   });
 
   it("TN-07 separates SaaS billing from course commerce and requires a server plan change", async () => {
@@ -351,11 +349,14 @@ describe("FE02 frontend fix regressions", () => {
     const user = userEvent.setup();
     render(
       <AppProviders runtime={createDemoRuntime()} initialSession={buildSession()}>
-        <BrandingScreen />
+        <BrandingScreen tenantSlug="nusantara" />
       </AppProviders>,
     );
     expect(await screen.findByRole("heading", { name: "Branding & terminology" })).toBeInTheDocument();
     expect(await screen.findByDisplayValue("#1767C5")).toBeInTheDocument();
+    expect(screen.getByLabelText("Learner label")).toBeEnabled();
+    expect(screen.getByLabelText("Default locale")).toBeEnabled();
+    expect(screen.getByLabelText("Default time zone")).toBeEnabled();
     const reset = await screen.findByRole("button", { name: "Use platform default" });
     expect(reset).toBeEnabled();
     const accent = screen.getByLabelText("Accent hex value");

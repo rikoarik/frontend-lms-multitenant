@@ -13,13 +13,6 @@
   padding: 0 var(--space-6);
 }
 
-.loading {
-  width: 100%;
-  max-width: var(--size-marketing-max);
-  margin: 0 auto;
-  padding: var(--space-12) var(--space-6);
-}
-
 /* --------------------------------------------------------------------------
  * Shared Micro-Interaction Primitives (one motion verb: snap and settle)
  * -------------------------------------------------------------------------- */
@@ -247,10 +240,6 @@
   background: var(--color-studio-ground);
 }
 
-.heroGlow {
-  display: none;
-}
-
 .heroHeader {
   position: relative;
   z-index: 1;
@@ -322,11 +311,7 @@
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-studio-line);
   border-radius: var(--radius-lg);
-  box-shadow: none;
-}
-
-.stageSheen {
-  display: none;
+  box-shadow: var(--shadow-elevated);
 }
 
 .stageChrome {
@@ -474,17 +459,24 @@
 .stageMetrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: 0;
+  border-top: var(--border-width) solid var(--color-studio-line);
+  border-bottom: var(--border-width) solid var(--color-studio-line);
 }
 
 .stageMetricCard {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-4);
-  background: var(--color-studio-ground);
-  border: var(--border-width) solid var(--color-studio-line);
-  border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4);
+}
+
+.stageMetricCard:first-child {
+  padding-left: 0;
+}
+
+.stageMetricCard + .stageMetricCard {
+  border-left: var(--border-width) solid var(--color-studio-line);
 }
 
 .stageMetricLabel {
@@ -496,7 +488,7 @@
   font-family: var(--font-display);
   font-size: var(--text-metric-size);
   line-height: var(--text-metric-line);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
   letter-spacing: var(--text-metric-tracking);
   color: var(--color-ink-deep);
   font-variant-numeric: tabular-nums;
@@ -509,8 +501,8 @@
 
 .stageLowerSplit {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--space-6);
 }
 
 .stageChartPanel,
@@ -518,10 +510,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
-  background: var(--color-studio-ground);
-  border: var(--border-width) solid var(--color-studio-line);
-  border-radius: var(--radius-lg);
+  min-width: 0;
+}
+
+.stageAgendaPanel {
+  padding-left: var(--space-5);
+  border-left: var(--border-width) solid var(--color-studio-line);
 }
 
 .stagePanelHead {
@@ -543,7 +537,7 @@
   gap: var(--space-2);
   flex: 1;
   align-items: end;
-  min-height: var(--space-24);
+  min-height: var(--space-28);
   padding-top: var(--space-2);
 }
 
@@ -559,8 +553,8 @@
   position: relative;
   width: 100%;
   flex: 1;
-  min-height: var(--space-20);
-  background: var(--color-surface);
+  min-height: var(--space-24);
+  background: var(--color-surface-subtle);
   border-radius: var(--radius-sm);
   overflow: hidden;
   display: flex;
@@ -589,7 +583,7 @@
 .stageAgendaList {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
 }
 
 .stageAgendaRow {
@@ -597,10 +591,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-studio-line);
-  border-radius: var(--radius-md);
+  padding: var(--space-3) 0;
+  border-bottom: var(--border-width) solid var(--color-studio-line);
+}
+
+.stageAgendaRow:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .stageAgendaCopy {
@@ -630,7 +627,7 @@
   padding: var(--space-1) var(--space-2);
   background: var(--color-accent-soft);
   color: var(--color-accent-hover);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   font-size: var(--text-meta-size);
   font-weight: var(--weight-semibold);
   white-space: nowrap;
@@ -659,7 +656,7 @@
 }
 
 .stageSchemaCount {
-  color: var(--color-accent-hover);
+  color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-meta-size);
   font-variant-numeric: tabular-nums;
@@ -668,7 +665,7 @@
 .stageTermList {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
 }
 
 .stageTermRow {
@@ -676,10 +673,12 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-studio-line);
-  border-radius: var(--radius-md);
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-width) solid var(--color-studio-line);
+}
+
+.stageTermRow:last-child {
+  border-bottom: 0;
 }
 
 .stageTermRow dt {
@@ -839,9 +838,10 @@
   justify-content: center;
   width: var(--size-control-lg);
   height: var(--size-control-lg);
-  background: var(--color-accent-soft);
-  border-radius: var(--radius-lg);
-  color: var(--color-accent-hover);
+  background: var(--color-surface-subtle);
+  border: var(--border-width) solid var(--color-studio-line);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
 }
 
 .ledgerRowCopy {
@@ -879,10 +879,6 @@
   border-bottom: var(--border-width) solid var(--color-studio-line);
   color: var(--color-text-primary);
   scroll-margin-top: var(--space-14);
-}
-
-.obsidianSheen {
-  display: none;
 }
 
 .obsidianHead {
@@ -1059,8 +1055,6 @@
   font-family: var(--font-mono);
   font-size: var(--text-meta-size);
   font-weight: var(--weight-medium);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   margin-bottom: var(--space-2);
 }
 
@@ -1074,13 +1068,12 @@
 }
 
 .specimenPill {
-  padding: var(--space-1) var(--space-3);
-  background: var(--color-info-soft);
-  border-radius: var(--radius-full);
-  color: var(--color-info);
+  color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-meta-size);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .specimenDesc {
@@ -1105,17 +1098,27 @@
 .specimenTerms {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-2);
+  gap: 0;
+  border-top: var(--border-width) solid var(--color-studio-line);
+  border-bottom: var(--border-width) solid var(--color-studio-line);
 }
 
 .specimenTermCell {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-3);
-  background: var(--color-canvas);
-  border: var(--border-width) solid var(--color-studio-line);
-  border-radius: var(--radius-md);
+  min-width: 0;
+  padding: var(--space-3) var(--space-3);
+  border-left: var(--border-width) solid var(--color-studio-line);
+}
+
+.specimenTermCell:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.specimenTermCell:last-child {
+  padding-right: 0;
 }
 
 .specimenTermCell dt {
@@ -1151,7 +1154,7 @@
 }
 
 .specimenModuleChip svg {
-  color: var(--color-success);
+  color: var(--color-text-muted);
   flex: none;
 }
 
@@ -1182,12 +1185,15 @@
   grid-column: 1 / span 7;
 }
 
-.pricingNote {
+.pricingFeedback {
   grid-column: 8 / -1;
-  color: var(--color-warning);
+}
+
+.pricingNote {
+  color: var(--color-text-secondary);
   font-size: var(--text-body-size);
   line-height: var(--text-body-line);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
 }
 
 .planGrid {
@@ -1196,6 +1202,7 @@
   gap: var(--space-5);
   align-items: stretch;
 }
+
 
 .planStandard,
 .planFeatured {
@@ -1255,14 +1262,13 @@
 }
 
 .planTag {
-  padding: var(--space-1) var(--space-3);
-  background: var(--color-info-soft);
-  color: var(--color-info);
-  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-studio-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
   font-size: var(--text-meta-size);
-  font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
 }
 
 .planAudience {
@@ -1407,30 +1413,6 @@
   color: var(--color-text-secondary);
   font-size: var(--text-reading-size);
   line-height: var(--text-reading-line);
-}
-
-.faqInlineLinks {
-  margin-top: var(--space-5);
-  color: var(--color-text-muted);
-  font-size: var(--text-body-size);
-  line-height: var(--text-body-line);
-}
-
-.inlineLink {
-  color: var(--color-ink-deep);
-  font-weight: var(--weight-medium);
-  text-decoration: underline;
-  text-underline-offset: var(--space-1);
-  text-decoration-thickness: var(--border-width);
-  transition:
-    color var(--motion-hover) var(--motion-ease-out),
-    text-decoration-thickness var(--motion-hover) var(--motion-ease-out);
-}
-
-.inlineLink:hover,
-.inlineLink:focus-visible {
-  color: var(--color-accent);
-  text-decoration-thickness: var(--border-width-strong);
 }
 
 .faqList {
@@ -1583,10 +1565,32 @@
   .stageTermList {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .stageTermRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 0;
+    border-left: var(--border-width) solid var(--color-studio-line);
+  }
+
+  .stageTermRow:first-child {
+    padding-left: 0;
+    border-left: 0;
   }
 
   .specimenTerms {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+    border: 0;
+  }
+
+  .specimenTermCell {
+    padding: 0;
+    border-left: 0;
   }
 }
 
@@ -1626,7 +1630,7 @@
   .sectorIndex,
   .specimenCard,
   .plansHead .statementTitle,
-  .pricingNote,
+  .pricingFeedback,
   .faqAside,
   .faqList {
     grid-column: 1 / -1;
@@ -1645,6 +1649,13 @@
 
   .stageLowerSplit {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stageAgendaPanel {
+    padding-top: var(--space-4);
+    padding-left: 0;
+    border-top: var(--border-width) solid var(--color-studio-line);
+    border-left: 0;
   }
 
   .stageTermList {
@@ -1731,9 +1742,29 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .stageMetricCard,
+  .stageMetricCard:first-child {
+    padding: var(--space-3) 0;
+  }
+
+  .stageMetricCard + .stageMetricCard {
+    padding-top: var(--space-3);
+    border-top: var(--border-width) solid var(--color-studio-line);
+    border-left: 0;
+  }
+
   .stageTermList,
   .specimenTerms {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stageTermList {
+    gap: var(--space-3);
+  }
+
+  .stageTermRow {
+    padding: 0;
+    border-left: 0;
   }
 
   .liquidDock {
@@ -1793,11 +1824,6 @@
   .stageBody,
   .specimenCard {
     animation: none;
-  }
-
-  .stageSheen,
-  .obsidianSheen {
-    display: none;
   }
 
   .rollText > span {

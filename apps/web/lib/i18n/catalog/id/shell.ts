@@ -23,9 +23,23 @@ export const shell: Catalog = {
   "branches": "cabang",
   "Identity": "Identitas",
   "Back to home": "Kembali ke beranda",
-  "Dexotic Universal LMS": "Dexotic Universal LMS",
-  "System states": "Status sistem",
-  "Dexotic setup": "Penyiapan Dexotic",
+  "DexSkill": "DexSkill",
+  "DexSkill setup": "Penyiapan DexSkill",
+  "Learning platform": "Platform pembelajaran",
+  "Switch workspace: {name}": "Ganti ruang kerja: {name}",
+  "Dismiss navigation overlay": "Tutup hamparan navigasi",
+  "Student roster": "Daftar siswa",
+  "Employee roster": "Daftar karyawan",
+  "Customer roster": "Daftar pelanggan",
+  "Member roster": "Daftar anggota",
+  "Subjects": "Mata pelajaran",
+  "Trainings": "Pelatihan",
+  "Classes": "Kelas",
+  "My subjects": "Mata pelajaran saya",
+  "My courses": "Kursus saya",
+  "My trainings": "Pelatihan saya",
+  "My classes": "Kelas saya",
+  "Updating…": "Memperbarui…",
   "Exit setup": "Keluar dari penyiapan",
 
   // Navigation items
@@ -177,9 +191,10 @@ export const shell: Catalog = {
   "Platform access is restricted": "Akses platform dibatasi",
   "Your account is not granted platform administration.": "Akun Anda tidak memiliki izin administrasi platform.",
   "Return to your workspaces": "Kembali ke ruang kerja Anda",
-  "Dexotic Platform": "Platform Dexotic",
+  "System states": "Status sistem",
+  "DexSkill Platform": "Platform DexSkill",
   "Control plane": "Pusat kendali",
-  "Dexotic Account": "Akun Dexotic",
+  "DexSkill Account": "Akun DexSkill",
   "Expand sidebar": "Bentangkan bilah samping",
   "Collapse sidebar": "Ciutkan bilah samping",
   "Help and account": "Bantuan dan akun",
@@ -191,7 +206,7 @@ export const shell: Catalog = {
   "Review billing": "Tinjau penagihan",
 
   // Public shell
-  "Dexotic Universal LMS home": "Beranda Dexotic Universal LMS",
+  "DexSkill home": "Beranda DexSkill",
   "Public": "Publik",
   "Sign in": "Masuk",
   "Start a trial": "Mulai uji coba",
@@ -202,9 +217,11 @@ export const shell: Catalog = {
   "Engine": "Mesin",
   "Sectors": "Sektor",
   "FAQ": "FAQ",
-  "Dexotic Universal LMS · Working title": "Dexotic Universal LMS · Nama sementara",
+  "DexSkill · Universal LMS": "DexSkill · Universal LMS",
   "Synthetic frontend demonstration. No production service, payment or identity provider is connected.":
     "Demonstrasi frontend sintetis. Tidak ada layanan produksi, pembayaran, atau penyedia identitas yang terhubung.",
+  "One multi-tenant learning platform across six institutional sectors.":
+    "Satu platform pembelajaran multi-tenant untuk enam sektor institusi.",
   "Setup wizard": "Wizard penyiapan",
   "Demo sign in": "Masuk demo",
   "Access states": "Status akses",
@@ -276,4 +293,11 @@ export const shell: Catalog = {
   "Import mapping": "Pemetaan impor",
   "Automation runs": "Riwayat otomasi",
   "Guardian portal": "Portal wali",
+  "Back to demo": "Kembali ke demo",
+  "Primary role: {role}. Source requirements: FR-{fr}.":
+    "Peran utama: {role}. Persyaratan sumber: FR-{fr}.",
+  "The route exists so navigation and authorization tests remain real, but no product workflow is simulated here. Do not treat this page as evidence of feature completion.":
+    "Rute ini ada agar pengujian navigasi dan otorisasi tetap nyata, tetapi tidak ada alur produk yang disimulasikan di sini. Jangan anggap halaman ini sebagai bukti penyelesaian fitur.",
+  "Back to workspaces": "Kembali ke ruang kerja",
+  "Demo data: synthetic": "Data demo: sintetis",
 };

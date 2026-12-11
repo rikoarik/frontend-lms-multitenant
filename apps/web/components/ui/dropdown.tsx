@@ -88,6 +88,7 @@ export function Dropdown<T extends string>({
 
   const selected = selectedIndex >= 0 ? options[selectedIndex] : undefined;
   const placeholderText = placeholder ? t(placeholder) : t("Select an option");
+  const translatedAriaLabel = ariaLabel ? t(ariaLabel) : undefined;
 
   const measureAlignment = useCallback(() => {
     const rect = triggerRef.current?.getBoundingClientRect();
@@ -185,7 +186,7 @@ export function Dropdown<T extends string>({
         const buffer = (now - state.at < 700 ? state.buffer : "") + event.key.toLowerCase();
         typeahead.current = { buffer, at: now };
         const match = options.findIndex(
-          (option) => !option.disabled && option.label.toLowerCase().startsWith(buffer),
+          (option) => !option.disabled && t(option.label).toLowerCase().startsWith(buffer),
         );
         if (match >= 0) {
           event.preventDefault();
@@ -215,7 +216,7 @@ export function Dropdown<T extends string>({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open && activeIndex >= 0 ? optionId(activeIndex) : undefined}
-        aria-label={ariaLabel}
+        aria-label={translatedAriaLabel}
         aria-labelledby={ariaLabelledBy}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
@@ -225,13 +226,13 @@ export function Dropdown<T extends string>({
         onKeyDown={onKeyDown}
       >
         <span className={cx(styles.dropdownValue, !selected && styles.dropdownPlaceholder)}>
-          {selected?.label ?? placeholderText}
+          {selected ? t(selected.label) : placeholderText}
         </span>
         <Icon name="chevron-down" size={16} className={cx(styles.dropdownChevron, open && styles.dropdownChevronOpen)} />
       </button>
       {open ? (
         <div className={cx(styles.dropdownPopover, alignEnd && styles.dropdownPopoverEnd)} role="presentation">
-          <ul id={listId} className={styles.dropdownList} role="listbox" aria-label={ariaLabel}>
+          <ul id={listId} className={styles.dropdownList} role="listbox" aria-label={translatedAriaLabel}>
             {options.map((option, index) => {
               const isSelected = index === selectedIndex;
               const isActive = index === activeIndex;
@@ -254,9 +255,9 @@ export function Dropdown<T extends string>({
                   }}
                   onClick={() => choose(index)}
                 >
-                  <span className={styles.dropdownOptionLabel}>{option.label}</span>
+                  <span className={styles.dropdownOptionLabel}>{t(option.label)}</span>
                   {option.description ? (
-                    <span className={styles.dropdownOptionDescription}>{option.description}</span>
+                    <span className={styles.dropdownOptionDescription}>{t(option.description)}</span>
                   ) : null}
                   {isSelected ? (
                     <span className={styles.dropdownOptionCheck} aria-hidden="true">
